@@ -11,6 +11,17 @@ from app.models.comment_reaction import CommentReaction
 
 logger = logging.getLogger(__name__)
 
+_LIKE = 1
+_DISLIKE = -1
+
+
+def _to_int(reaction: str) -> int:
+    return _LIKE if reaction == "like" else _DISLIKE
+
+
+def _to_str(value: int) -> str:
+    return "like" if value == _LIKE else "dislike"
+
 
 class CommentRepository:
     async def list_by_course(self, db: AsyncSession, course_id: int) -> list[Comment]:
@@ -82,31 +93,32 @@ class CommentRepository:
             )
         )
         existing = existing_result.scalar_one_or_none()
+        reaction_int = _to_int(reaction)
 
         if existing is not None:
-            if existing.reaction == reaction:
+            if existing.reaction == reaction_int:
                 await db.delete(existing)
-                if reaction == "like":
+                if reaction_int == _LIKE:
                     comment.likes = max(0, comment.likes - 1)
                 else:
                     comment.dislikes = max(0, comment.dislikes - 1)
                 user_reaction = None
             else:
-                if reaction == "like":
+                if reaction_int == _LIKE:
                     comment.likes += 1
                     comment.dislikes = max(0, comment.dislikes - 1)
                 else:
                     comment.dislikes += 1
                     comment.likes = max(0, comment.likes - 1)
-                existing.reaction = reaction
+                existing.reaction = reaction_int
                 user_reaction = reaction
         else:
             db.add(
                 CommentReaction(
-                    user_id=user_id, comment_id=comment_id, reaction=reaction
+                    user_id=user_id, comment_id=comment_id, reaction=reaction_int
                 )
             )
-            if reaction == "like":
+            if reaction_int == _LIKE:
                 comment.likes += 1
             else:
                 comment.dislikes += 1
@@ -137,7 +149,7 @@ class CommentRepository:
                 CommentReaction.comment_id.in_(comment_ids),
             )
         )
-        return {r.comment_id: r.reaction for r in result.scalars().all()}
+        return {r.comment_id: _to_str(r.reaction) for r in result.scalars().all()}
 
     async def get_active_by_id(
         self,

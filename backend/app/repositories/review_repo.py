@@ -12,6 +12,17 @@ from app.models.review_reaction import ReviewReaction
 
 logger = logging.getLogger(__name__)
 
+_LIKE = 1
+_DISLIKE = -1
+
+
+def _to_int(reaction: str) -> int:
+    return _LIKE if reaction == "like" else _DISLIKE
+
+
+def _to_str(value: int) -> str:
+    return "like" if value == _LIKE else "dislike"
+
 
 class ReviewRepository:
     async def list_by_course(self, db: AsyncSession, course_id: int) -> list[Review]:
@@ -106,29 +117,32 @@ class ReviewRepository:
             )
         )
         existing = existing_result.scalar_one_or_none()
+        reaction_int = _to_int(reaction)
 
         if existing is not None:
-            if existing.reaction == reaction:
+            if existing.reaction == reaction_int:
                 await db.delete(existing)
-                if reaction == "like":
+                if reaction_int == _LIKE:
                     review.likes = max(0, review.likes - 1)
                 else:
                     review.dislikes = max(0, review.dislikes - 1)
                 user_reaction = None
             else:
-                if reaction == "like":
+                if reaction_int == _LIKE:
                     review.likes += 1
                     review.dislikes = max(0, review.dislikes - 1)
                 else:
                     review.dislikes += 1
                     review.likes = max(0, review.likes - 1)
-                existing.reaction = reaction
+                existing.reaction = reaction_int
                 user_reaction = reaction
         else:
             db.add(
-                ReviewReaction(user_id=user_id, review_id=review_id, reaction=reaction)
+                ReviewReaction(
+                    user_id=user_id, review_id=review_id, reaction=reaction_int
+                )
             )
-            if reaction == "like":
+            if reaction_int == _LIKE:
                 review.likes += 1
             else:
                 review.dislikes += 1
@@ -159,7 +173,7 @@ class ReviewRepository:
                 ReviewReaction.review_id.in_(review_ids),
             )
         )
-        return {r.review_id: r.reaction for r in result.scalars().all()}
+        return {r.review_id: _to_str(r.reaction) for r in result.scalars().all()}
 
     async def soft_delete(
         self,

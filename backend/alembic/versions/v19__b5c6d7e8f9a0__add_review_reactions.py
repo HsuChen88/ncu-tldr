@@ -23,11 +23,8 @@ def upgrade() -> None:
         "review_reactions",
         sa.Column("user_id", sa.UUID(), nullable=False),
         sa.Column("review_id", sa.Integer(), nullable=False),
-        sa.Column(
-            "reaction",
-            sa.Enum("like", "dislike", name="reaction_type", create_type=False),
-            nullable=False,
-        ),
+        sa.Column("reaction", sa.SmallInteger(), nullable=False),
+        sa.CheckConstraint("reaction IN (-1, 1)", name="ck_review_reactions_reaction"),
         sa.ForeignKeyConstraint(["user_id"], ["users.id"], ondelete="CASCADE"),
         sa.ForeignKeyConstraint(["review_id"], ["reviews.id"], ondelete="CASCADE"),
         sa.PrimaryKeyConstraint("user_id", "review_id"),

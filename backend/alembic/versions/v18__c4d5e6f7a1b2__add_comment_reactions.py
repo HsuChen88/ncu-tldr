@@ -23,11 +23,8 @@ def upgrade() -> None:
         "comment_reactions",
         sa.Column("user_id", sa.UUID(), nullable=False),
         sa.Column("comment_id", sa.Integer(), nullable=False),
-        sa.Column(
-            "reaction",
-            sa.Enum("like", "dislike", name="reaction_type"),
-            nullable=False,
-        ),
+        sa.Column("reaction", sa.SmallInteger(), nullable=False),
+        sa.CheckConstraint("reaction IN (-1, 1)", name="ck_comment_reactions_reaction"),
         sa.ForeignKeyConstraint(["user_id"], ["users.id"], ondelete="CASCADE"),
         sa.ForeignKeyConstraint(["comment_id"], ["comments.id"], ondelete="CASCADE"),
         sa.PrimaryKeyConstraint("user_id", "comment_id"),
@@ -44,4 +41,3 @@ def downgrade() -> None:
     """Downgrade schema."""
     op.drop_index("idx_comment_reactions_comment_id", table_name="comment_reactions")
     op.drop_table("comment_reactions")
-    op.execute(sa.text("DROP TYPE reaction_type"))
