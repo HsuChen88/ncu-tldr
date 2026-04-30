@@ -38,6 +38,8 @@ function normalizeReview(raw: RawReview): CourseComment {
     isDeleted: raw.isDeleted ?? false,
     canDelete: raw.canDelete ?? false,
     ratings: raw.ratings ?? undefined,
+    weeklyHours: raw.weeklyHours,
+    textbook: raw.textbook,
   }
 }
 

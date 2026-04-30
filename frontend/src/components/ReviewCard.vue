@@ -70,7 +70,16 @@ const ratingEntries = computed(() => {
     { label: '分數', value: r.highScore },
     { label: '輕鬆', value: r.easiness },
     { label: '風格', value: r.teacherStyle },
-  ]
+  ].filter(e => e.value > 0)
+})
+
+const extraEntries = computed(() => {
+  const items: { icon: string, text: string }[] = []
+  if (props.review.weeklyHours)
+    items.push({ icon: '🕐', text: `每週 ${props.review.weeklyHours} 小時` })
+  if (props.review.textbook)
+    items.push({ icon: '📕', text: props.review.textbook })
+  return items
 })
 
 const formattedDate = computed(() => {
@@ -99,6 +108,15 @@ const formattedDate = computed(() => {
         class="rc__rating-badge"
       >
         ★ {{ entry.label }} {{ entry.value }}
+      </span>
+    </div>
+    <div v-if="extraEntries.length" class="rc__extras">
+      <span
+        v-for="entry in extraEntries"
+        :key="entry.text"
+        class="rc__extra-badge"
+      >
+        {{ entry.icon }} {{ entry.text }}
       </span>
     </div>
     <p v-if="review.content" class="rc__content">
@@ -187,6 +205,24 @@ const formattedDate = computed(() => {
   color: var(--color-star-filled);
   font-size: var(--font-size-xs);
   font-weight: 500;
+}
+
+.rc__extras {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-xs);
+  margin-bottom: var(--spacing-sm);
+}
+
+.rc__extra-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: var(--radius-full);
+  background: var(--color-tag-bg);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-xs);
 }
 
 .rc__content {

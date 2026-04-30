@@ -74,6 +74,10 @@ export interface CourseComment {
   canDelete?: boolean
   /** 評分資訊（可選，用於本地即時重算） */
   ratings?: CourseRatings
+  /** 平均每週額外投入時間（小時） */
+  weeklyHours?: number | null
+  /** 上課教科書 */
+  textbook?: string | null
 }
 
 export interface CommentTreeNode {

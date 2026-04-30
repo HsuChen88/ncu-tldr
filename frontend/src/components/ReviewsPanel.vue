@@ -1,10 +1,8 @@
 <script setup lang="ts">
 import type { CourseComment } from '@/types'
-import { useFocusTrap } from '@vueuse/integrations/useFocusTrap'
-import { onUnmounted, ref, watch } from 'vue'
 import ReviewCard from './ReviewCard.vue'
 
-const props = defineProps<{
+defineProps<{
   visible: boolean
   reviews: CourseComment[]
   courseId: number
@@ -13,18 +11,6 @@ const props = defineProps<{
 const emit = defineEmits<{
   close: []
 }>()
-
-const panelRef = ref<HTMLElement | null>(null)
-const { activate, deactivate } = useFocusTrap(panelRef)
-
-watch(() => props.visible, (v) => {
-  if (v)
-    activate()
-  else
-    deactivate()
-}, { flush: 'post' })
-
-onUnmounted(() => deactivate())
 
 function handleKeydown(e: KeyboardEvent) {
   if (e.key === 'Escape')
@@ -43,7 +29,6 @@ function handleKeydown(e: KeyboardEvent) {
         @keydown="handleKeydown"
       >
         <div
-          ref="panelRef"
           class="rvp__panel"
           role="dialog"
           aria-modal="true"
