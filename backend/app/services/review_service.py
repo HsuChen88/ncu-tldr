@@ -1,4 +1,5 @@
 import logging
+import uuid
 
 from fastapi import HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -32,6 +33,7 @@ def _build_ratings(review: Review) -> RatingsOut | None:
 def _review_to_out(
     review: Review,
     current_user_id: str | None = None,
+    user_reaction: str | None = None,
 ) -> CourseCommentOut:
     user_name = review.user.display_name if review.user else "Unknown"
     can_delete = (
@@ -51,6 +53,7 @@ def _review_to_out(
         parent_id=None,
         is_deleted=review.is_deleted,
         can_delete=can_delete,
+        user_reaction=user_reaction,
         ratings=_build_ratings(review),
         semester=review.semester,
         weekly_hours=review.weekly_hours,
@@ -68,7 +71,19 @@ class ReviewService:
         logger.debug("List reviews service course_id=%s", course_id)
         reviews = await review_repo.list_by_course(db, course_id)
         current_user_id = str(current_user.id) if current_user else None
-        return [_review_to_out(r, current_user_id) for r in reviews]
+
+        user_reactions: dict[int, str] = {}
+        if current_user is not None:
+            user_reactions = await review_repo.get_user_reactions(
+                db,
+                user_id=current_user.id,
+                review_ids=[r.id for r in reviews],
+            )
+
+        return [
+            _review_to_out(r, current_user_id, user_reactions.get(r.id))
+            for r in reviews
+        ]
 
     async def create_review(
         self,
@@ -136,13 +151,19 @@ class ReviewService:
         self,
         db: AsyncSession,
         review_id: int,
+        user_id: uuid.UUID,
         reaction: str,
     ) -> ReactionResponse:
         logger.debug(
-            "React to review service review_id=%s reaction=%s", review_id, reaction
+            "React to review service review_id=%s user_id=%s reaction=%s",
+            review_id,
+            user_id,
+            reaction,
         )
-        review = await review_repo.react(db, review_id, reaction)
-        if review is None:
+        result = await review_repo.react(
+            db, review_id=review_id, user_id=user_id, reaction=reaction
+        )
+        if result is None:
             logger.warning(
                 "React to review failed: review not found review_id=%s", review_id
             )
@@ -150,7 +171,12 @@ class ReviewService:
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail=f"Review {review_id} not found",
             )
-        return ReactionResponse(likes=review.likes, dislikes=review.dislikes)
+        review, user_reaction = result
+        return ReactionResponse(
+            likes=review.likes,
+            dislikes=review.dislikes,
+            user_reaction=user_reaction,
+        )
 
     async def soft_delete_review(
         self,

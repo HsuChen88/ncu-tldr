@@ -8,6 +8,7 @@ from sqlalchemy.orm import selectinload
 
 from app.models.course import Course
 from app.models.review import Review
+from app.models.review_reaction import ReviewReaction
 
 logger = logging.getLogger(__name__)
 
@@ -77,9 +78,19 @@ class ReviewRepository:
         return [(row[0], row[1]) for row in result.all()]
 
     async def react(
-        self, db: AsyncSession, review_id: int, reaction: str
-    ) -> Review | None:
-        logger.debug("React to review review_id=%s reaction=%s", review_id, reaction)
+        self,
+        db: AsyncSession,
+        *,
+        review_id: int,
+        user_id: uuid.UUID,
+        reaction: str,
+    ) -> tuple[Review, str | None] | None:
+        logger.debug(
+            "React to review review_id=%s user_id=%s reaction=%s",
+            review_id,
+            user_id,
+            reaction,
+        )
         result = await db.execute(
             select(Review).where(Review.id == review_id, Review.is_deleted.is_(False))
         )
@@ -87,18 +98,68 @@ class ReviewRepository:
         if review is None:
             logger.warning("React target review not found review_id=%s", review_id)
             return None
-        if reaction == "like":
-            review.likes += 1
+
+        existing_result = await db.execute(
+            select(ReviewReaction).where(
+                ReviewReaction.user_id == user_id,
+                ReviewReaction.review_id == review_id,
+            )
+        )
+        existing = existing_result.scalar_one_or_none()
+
+        if existing is not None:
+            if existing.reaction == reaction:
+                await db.delete(existing)
+                if reaction == "like":
+                    review.likes = max(0, review.likes - 1)
+                else:
+                    review.dislikes = max(0, review.dislikes - 1)
+                user_reaction = None
+            else:
+                if reaction == "like":
+                    review.likes += 1
+                    review.dislikes = max(0, review.dislikes - 1)
+                else:
+                    review.dislikes += 1
+                    review.likes = max(0, review.likes - 1)
+                existing.reaction = reaction
+                user_reaction = reaction
         else:
-            review.dislikes += 1
+            db.add(
+                ReviewReaction(user_id=user_id, review_id=review_id, reaction=reaction)
+            )
+            if reaction == "like":
+                review.likes += 1
+            else:
+                review.dislikes += 1
+            user_reaction = reaction
+
         await db.flush()
         logger.debug(
-            "Review reaction updated review_id=%s likes=%s dislikes=%s",
+            "Review reaction updated review_id=%s likes=%s dislikes=%s user_reaction=%s",
             review.id,
             review.likes,
             review.dislikes,
+            user_reaction,
         )
-        return review
+        return review, user_reaction
+
+    async def get_user_reactions(
+        self,
+        db: AsyncSession,
+        *,
+        user_id: uuid.UUID,
+        review_ids: list[int],
+    ) -> dict[int, str]:
+        if not review_ids:
+            return {}
+        result = await db.execute(
+            select(ReviewReaction).where(
+                ReviewReaction.user_id == user_id,
+                ReviewReaction.review_id.in_(review_ids),
+            )
+        )
+        return {r.review_id: r.reaction for r in result.scalars().all()}
 
     async def soft_delete(
         self,

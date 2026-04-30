@@ -11,6 +11,7 @@ from app.models.department import Department
 from app.models.metadata import Metadata
 from app.models.refresh_token import RefreshToken
 from app.models.review import Review
+from app.models.review_reaction import ReviewReaction
 from app.models.teacher import Teacher
 from app.models.user import User
 from app.models.wishlist import WishlistVote
@@ -29,6 +30,7 @@ __all__ = [
     "Metadata",
     "RefreshToken",
     "Review",
+    "ReviewReaction",
     "Teacher",
     "User",
     "WishlistVote",

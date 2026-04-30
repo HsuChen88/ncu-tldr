@@ -267,8 +267,8 @@ const formattedDate = computed(() => {
 }
 
 .rc__vote-btn--active {
-  background: rgba(127, 169, 184, 0.18);
-  color: var(--color-accent-primary);
+  background: var(--color-accent-primary);
+  color: white;
 }
 
 .rc__delete-btn {

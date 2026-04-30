@@ -9,11 +9,17 @@ export interface ReactionResult {
 }
 
 export async function reactToReview(
-  _courseId: number,
-  _reviewId: number,
-  _reaction: ReactionType,
+  courseId: number,
+  reviewId: number,
+  reaction: ReactionType,
 ): Promise<ReactionResult> {
-  throw new Error('Like/dislike for reviews not yet implemented.')
+  return request<ReactionResult>(
+    `/api/v1/courses/${courseId}/reviews/${reviewId}/react`,
+    {
+      method: 'POST',
+      body: JSON.stringify({ reaction }),
+    },
+  )
 }
 
 export async function reactToComment(
