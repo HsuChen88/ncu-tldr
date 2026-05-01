@@ -1,93 +1,83 @@
-from uuid import UUID
+import logging
 
-from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import select
+from fastapi import APIRouter, Depends, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.deps import get_db
-from app.models.comment import Comment
-from app.models.course import Course
+from app.deps.auth import get_current_user, get_optional_user
 from app.models.user import User
-from app.schemas.comment import CommentCreate, CommentOut
+from app.schemas.comment import CommentCreate
+from app.schemas.reaction import ReactionRequest, ReactionResponse
+from app.schemas.review import CourseCommentOut
+from app.services.comment_service import comment_service
 
-router = APIRouter(prefix="/courses", tags=["comments"])
-
-
-def _format_date(created_at) -> str:
-    if created_at is None:
-        return ""
-    return created_at.strftime("%Y/%m/%d")
+router = APIRouter(tags=["comments"])
+logger = logging.getLogger(__name__)
 
 
-@router.get(
-    "/{course_id}/comments",
-    response_model=list[CommentOut],
-)
-async def get_comments(
+@router.get("/{course_id}/comments", response_model=list[CourseCommentOut])
+async def list_comments(
     course_id: int,
     db: AsyncSession = Depends(get_db),
-) -> list[CommentOut]:
-    result = await db.execute(
-        select(Comment).where(Comment.course_id == course_id, Comment.is_deleted.is_(False)).order_by(Comment.created_at.desc()),
+    current_user: User | None = Depends(get_optional_user),
+):
+    logger.debug("List comments endpoint course_id=%s", course_id)
+    return await comment_service.list_comments(db, course_id, current_user)
+
+
+@router.post("/{course_id}/comments", response_model=CourseCommentOut, status_code=201)
+async def create_comment(
+    course_id: int,
+    data: CommentCreate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    logger.debug(
+        "Create comment endpoint course_id=%s user_id=%s", course_id, current_user.id
     )
-    rows = result.scalars().all()
-    return [
-        CommentOut(
-            id=c.id,
-            user="匿名",
-            title=c.title,
-            content=c.content,
-            date=_format_date(c.created_at),
-            likes=c.likes,
-            dislikes=c.dislikes,
-            parentId=c.parent_id,
-        )
-        for c in rows
-    ]
+    return await comment_service.create_comment(db, course_id, current_user, data)
 
 
 @router.post(
-    "/{course_id}/comments",
-    response_model=CommentOut,
-    status_code=status.HTTP_201_CREATED,
+    "/{course_id}/comments/{comment_id}/react", response_model=ReactionResponse
 )
-async def create_comment(
+async def react_to_comment(
     course_id: int,
-    payload: CommentCreate,
+    comment_id: int,
+    data: ReactionRequest,
     db: AsyncSession = Depends(get_db),
-) -> CommentOut:
-    course = await db.get(Course, course_id)
-    if course is None:
-        raise HTTPException(status_code=404, detail="Course not found")
-    user_result = await db.execute(select(User).limit(1))
-    user = user_result.scalar_one_or_none()
-    if user is None:
-        raise HTTPException(
-            status_code=400,
-            detail="No user in database; create a user first (e.g. run seed).",
-        )
-    user_id: UUID = user.id
-    if payload.parent_id is not None:
-        parent = await db.get(Comment, payload.parent_id)
-        if parent is None or parent.course_id != course_id:
-            raise HTTPException(status_code=400, detail="Invalid parent_id")
-    comment = Comment(
-        course_id=course_id,
-        user_id=user_id,
-        parent_id=payload.parent_id,
-        title=payload.title or payload.content[:50] if payload.content else None,
-        content=payload.content,
+    current_user: User = Depends(get_current_user),
+):
+    logger.debug(
+        "React comment endpoint course_id=%s comment_id=%s user_id=%s",
+        course_id,
+        comment_id,
+        current_user.id,
     )
-    db.add(comment)
-    await db.commit()
-    await db.refresh(comment)
-    return CommentOut(
-        id=comment.id,
-        user="匿名",
-        title=comment.title,
-        content=comment.content,
-        date=_format_date(comment.created_at),
-        likes=comment.likes,
-        dislikes=comment.dislikes,
-        parentId=comment.parent_id,
+    return await comment_service.react_to_comment(
+        db, comment_id, current_user.id, data.reaction
+    )
+
+
+@router.delete(
+    "/{course_id}/comments/{comment_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+async def delete_comment(
+    course_id: int,
+    comment_id: int,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    logger.debug(
+        "Delete comment endpoint course_id=%s comment_id=%s user_id=%s",
+        course_id,
+        comment_id,
+        current_user.id,
+    )
+    await comment_service.soft_delete_comment(
+        db,
+        course_id=course_id,
+        comment_id=comment_id,
+        user=current_user,
     )

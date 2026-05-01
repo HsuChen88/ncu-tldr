@@ -1,21 +1,104 @@
 <script setup lang="ts">
-import type { CourseComment } from '@/types'
+import type { CommentTreeNode, CourseComment } from '@/types'
 import { computed, ref } from 'vue'
-import { buildCommentTree } from '@/types'
+import { reactToComment } from '@/api/likes'
+import { buildCommentTree, flattenDescendants } from '@/types'
 
 const props = defineProps<{
+  courseId: number
   comments: CourseComment[]
 }>()
 
 const emit = defineEmits<{
   reply: [{ parentId: number, content: string }]
+  deleteComment: [{ commentId: number }]
+  submitComment: [{ content: string }]
 }>()
+
+interface RenderGroup {
+  root: CommentTreeNode
+  descendants: CommentTreeNode[]
+}
 
 type SortMode = 'date' | 'popular'
 const sortMode = ref<SortMode>('date')
 const newComment = ref('')
 const replyingToId = ref<number | null>(null)
+const replyingToRootId = ref<number | null>(null)
+const replyTargetDepth = ref(0)
 const replyInput = ref('')
+const expandedRoots = ref<Set<number>>(new Set())
+interface VoteState {
+  likes: number
+  dislikes: number
+  userReaction: 'like' | 'dislike' | null
+}
+
+const localVotes = ref(new Map<number, VoteState>())
+
+function getVotes(comment: CourseComment): VoteState {
+  return localVotes.value.get(comment.id) ?? {
+    likes: comment.likes,
+    dislikes: comment.dislikes,
+    userReaction: comment.userReaction ?? null,
+  }
+}
+
+async function reactComment(comment: CourseComment, reaction: 'like' | 'dislike') {
+  const current = getVotes(comment)
+  const optimistic: VoteState = { ...current }
+
+  if (current.userReaction === reaction) {
+    if (reaction === 'like')
+      optimistic.likes = Math.max(0, optimistic.likes - 1)
+    else
+      optimistic.dislikes = Math.max(0, optimistic.dislikes - 1)
+    optimistic.userReaction = null
+  }
+  else {
+    if (current.userReaction === 'like')
+      optimistic.likes = Math.max(0, optimistic.likes - 1)
+    else if (current.userReaction === 'dislike')
+      optimistic.dislikes = Math.max(0, optimistic.dislikes - 1)
+    if (reaction === 'like')
+      optimistic.likes += 1
+    else
+      optimistic.dislikes += 1
+    optimistic.userReaction = reaction
+  }
+
+  const next = new Map(localVotes.value)
+  next.set(comment.id, optimistic)
+  localVotes.value = next
+
+  try {
+    const result = await reactToComment(props.courseId, comment.id, reaction)
+    const updated = new Map(localVotes.value)
+    updated.set(comment.id, { ...result, userReaction: result.userReaction })
+    localVotes.value = updated
+  }
+  catch {
+    const rolled = new Map(localVotes.value)
+    rolled.set(comment.id, current)
+    localVotes.value = rolled
+  }
+}
+
+function toggleReplies(rootId: number) {
+  const collapsing = isExpanded(rootId)
+  if (collapsing && replyingToRootId.value === rootId)
+    cancelReply()
+  const next = new Set(expandedRoots.value)
+  if (next.has(rootId))
+    next.delete(rootId)
+  else
+    next.add(rootId)
+  expandedRoots.value = next
+}
+
+function isExpanded(rootId: number): boolean {
+  return expandedRoots.value.has(rootId)
+}
 
 function sortByDate(a: CourseComment, b: CourseComment) {
   return b.date.localeCompare(a.date)
@@ -24,29 +107,30 @@ function sortByPopular(a: CourseComment, b: CourseComment) {
   return (b.likes - b.dislikes) - (a.likes - a.dislikes)
 }
 
-const commentTree = computed(() =>
-  buildCommentTree(
-    [...props.comments],
-    sortByDate,
-    sortByPopular,
-    sortMode.value,
-  ),
+const renderGroups = computed<RenderGroup[]>(() =>
+  buildCommentTree([...props.comments], sortByDate, sortByPopular, sortMode.value)
+    .map(root => ({ root, descendants: flattenDescendants(root) })),
 )
 
 function submitComment() {
   if (!newComment.value.trim())
     return
-  // TODO: 接 API 送出根留言
+  emit('submitComment', { content: newComment.value.trim() })
   newComment.value = ''
 }
 
-function startReply(commentId: number) {
-  replyingToId.value = commentId
+function startReply(node: CommentTreeNode) {
+  replyingToId.value = node.comment.id
+  replyingToRootId.value = node.rootId
+  replyTargetDepth.value = node.depth
   replyInput.value = ''
+  if (node.depth > 0 && !isExpanded(node.rootId))
+    toggleReplies(node.rootId)
 }
 
 function cancelReply() {
   replyingToId.value = null
+  replyingToRootId.value = null
   replyInput.value = ''
 }
 
@@ -55,7 +139,55 @@ function submitReply() {
     return
   emit('reply', { parentId: replyingToId.value, content: replyInput.value.trim() })
   replyingToId.value = null
+  replyingToRootId.value = null
   replyInput.value = ''
+}
+
+const deleteConfirmId = ref<number | null>(null)
+const deleteCountdown = ref(0)
+let deleteCountdownTimer: ReturnType<typeof setInterval> | null = null
+
+function confirmDelete(commentId: number) {
+  deleteConfirmId.value = commentId
+  deleteCountdown.value = 3
+  deleteCountdownTimer = setInterval(() => {
+    deleteCountdown.value -= 1
+    if (deleteCountdown.value <= 0) {
+      clearInterval(deleteCountdownTimer!)
+      deleteCountdownTimer = null
+    }
+  }, 1000)
+}
+
+function cancelDelete() {
+  if (deleteCountdownTimer) {
+    clearInterval(deleteCountdownTimer)
+    deleteCountdownTimer = null
+  }
+  deleteConfirmId.value = null
+  deleteCountdown.value = 0
+}
+
+function executeDelete() {
+  if (deleteConfirmId.value == null)
+    return
+  emit('deleteComment', { commentId: deleteConfirmId.value })
+  cancelDelete()
+}
+
+function displayUserLabel(comment: CourseComment): string {
+  return comment.title ? `${comment.user}：${comment.title}` : comment.user
+}
+
+function formatDate(isoString: string): string {
+  const d = new Date(isoString)
+  if (Number.isNaN(d.getTime()))
+    return isoString
+  const mm = String(d.getMonth() + 1).padStart(2, '0')
+  const dd = String(d.getDate()).padStart(2, '0')
+  const hh = String(d.getHours()).padStart(2, '0')
+  const min = String(d.getMinutes()).padStart(2, '0')
+  return `${mm}/${dd} ${hh}:${min}`
 }
 </script>
 
@@ -87,68 +219,74 @@ function submitReply() {
     </header>
 
     <!-- 留言列表（樹狀） -->
-    <ul v-if="commentTree.length" class="comments__list">
-      <template v-for="node in commentTree" :key="node.root.id">
+    <ul v-if="renderGroups.length" class="comments__list">
+      <template v-for="group in renderGroups" :key="group.root.comment.id">
         <!-- 根留言 -->
         <li class="comments__item">
           <div class="comments__item-top">
             <div class="comments__user-row">
               <span class="comments__avatar">👤</span>
-              <span class="comments__user">{{ node.root.user }}：{{ node.root.title }}</span>
+              <span class="comments__user">{{ displayUserLabel(group.root.comment) }}</span>
             </div>
-            <span class="comments__date">({{ node.root.date }})</span>
+            <span class="comments__date">({{ formatDate(group.root.comment.date) }})</span>
           </div>
           <p class="comments__content">
-            {{ node.root.content }}
+            {{ group.root.comment.content }}
           </p>
-          <div class="comments__actions">
-            <button type="button" class="comments__vote-btn" aria-label="按讚">
-              👍 <span v-if="node.root.likes">{{ node.root.likes }}</span>
+          <div v-if="!group.root.comment.isDeleted" class="comments__actions">
+            <button
+              type="button"
+              class="comments__vote-btn"
+              :class="{ 'comments__vote-btn--active': getVotes(group.root.comment).userReaction === 'like' }"
+              aria-label="按讚"
+              @click="reactComment(group.root.comment, 'like')"
+            >
+              👍 <span v-if="getVotes(group.root.comment).likes">{{ getVotes(group.root.comment).likes }}</span>
             </button>
-            <button type="button" class="comments__vote-btn" aria-label="倒讚">
-              👎 <span v-if="node.root.dislikes">{{ node.root.dislikes }}</span>
+            <button
+              type="button"
+              class="comments__vote-btn"
+              :class="{ 'comments__vote-btn--active': getVotes(group.root.comment).userReaction === 'dislike' }"
+              aria-label="倒讚"
+              @click="reactComment(group.root.comment, 'dislike')"
+            >
+              👎 <span v-if="getVotes(group.root.comment).dislikes">{{ getVotes(group.root.comment).dislikes }}</span>
             </button>
             <button
               type="button"
               class="comments__reply-btn"
               aria-label="回覆"
-              @click="startReply(node.root.id)"
+              @click="startReply(group.root)"
             >
               回覆
             </button>
-          </div>
-        </li>
-        <!-- 回覆（同縮排） -->
-        <li
-          v-for="reply in node.replies"
-          :key="reply.id"
-          class="comments__item comments__item--reply"
-        >
-          <div class="comments__item-top">
-            <div class="comments__user-row">
-              <span class="comments__avatar">👤</span>
-              <span class="comments__user">{{ reply.user }}：{{ reply.title }}</span>
-            </div>
-            <span class="comments__date">({{ reply.date }})</span>
-          </div>
-          <p class="comments__content">
-            {{ reply.content }}
-          </p>
-          <div class="comments__actions">
-            <button type="button" class="comments__vote-btn" aria-label="按讚">
-              👍 <span v-if="reply.likes">{{ reply.likes }}</span>
-            </button>
-            <button type="button" class="comments__vote-btn" aria-label="倒讚">
-              👎 <span v-if="reply.dislikes">{{ reply.dislikes }}</span>
+            <button
+              v-if="group.root.comment.canDelete"
+              type="button"
+              class="comments__delete-btn"
+              aria-label="刪除留言"
+              @click="confirmDelete(group.root.comment.id)"
+            >
+              刪除
             </button>
           </div>
+          <button
+            v-if="group.descendants.length > 0"
+            type="button"
+            class="comments__toggle-replies-btn"
+            @click="toggleReplies(group.root.comment.id)"
+          >
+            {{ isExpanded(group.root.comment.id) ? '收起所有回覆' : `展開所有回覆（${group.descendants.length}）` }}
+          </button>
         </li>
-        <!-- 回覆輸入框（inline） -->
+        <!-- 回覆根留言的輸入框（緊接於根留言下方） -->
         <li
-          v-if="replyingToId === node.root.id"
+          v-if="replyingToId === group.root.comment.id"
           class="comments__reply-form"
+          :style="{ '--depth': 1 }"
         >
           <input
+            :ref="(el) => { if (el) (el as HTMLInputElement).focus() }"
             v-model="replyInput"
             type="text"
             class="comments__input"
@@ -174,6 +312,95 @@ function submitReply() {
             </button>
           </div>
         </li>
+        <!-- 所有子孫留言（深度 >= 1），每則後緊接其回覆輸入框 -->
+        <template v-for="node in group.descendants" :key="node.comment.id">
+          <li
+            v-show="isExpanded(group.root.comment.id)"
+            class="comments__item comments__item--reply"
+            :style="{ '--depth': node.depth }"
+          >
+            <div class="comments__item-top">
+              <div class="comments__user-row">
+                <span class="comments__avatar">👤</span>
+                <span class="comments__user">{{ displayUserLabel(node.comment) }}</span>
+              </div>
+              <span class="comments__date">({{ formatDate(node.comment.date) }})</span>
+            </div>
+            <p class="comments__content">
+              {{ node.comment.content }}
+            </p>
+            <div v-if="!node.comment.isDeleted" class="comments__actions">
+              <button
+                type="button"
+                class="comments__vote-btn"
+                :class="{ 'comments__vote-btn--active': getVotes(node.comment).userReaction === 'like' }"
+                aria-label="按讚"
+                @click="reactComment(node.comment, 'like')"
+              >
+                👍 <span v-if="getVotes(node.comment).likes">{{ getVotes(node.comment).likes }}</span>
+              </button>
+              <button
+                type="button"
+                class="comments__vote-btn"
+                :class="{ 'comments__vote-btn--active': getVotes(node.comment).userReaction === 'dislike' }"
+                aria-label="倒讚"
+                @click="reactComment(node.comment, 'dislike')"
+              >
+                👎 <span v-if="getVotes(node.comment).dislikes">{{ getVotes(node.comment).dislikes }}</span>
+              </button>
+              <button
+                type="button"
+                class="comments__reply-btn"
+                aria-label="回覆"
+                @click="startReply(node)"
+              >
+                回覆
+              </button>
+              <button
+                v-if="node.comment.canDelete"
+                type="button"
+                class="comments__delete-btn"
+                aria-label="刪除留言"
+                @click="confirmDelete(node.comment.id)"
+              >
+                刪除
+              </button>
+            </div>
+          </li>
+          <!-- 回覆此子孫留言的輸入框（緊接於該留言下方） -->
+          <li
+            v-if="replyingToId === node.comment.id"
+            class="comments__reply-form"
+            :style="{ '--depth': node.depth + 1 }"
+          >
+            <input
+              :ref="(el) => { if (el) (el as HTMLInputElement).focus() }"
+              v-model="replyInput"
+              type="text"
+              class="comments__input"
+              placeholder="回覆此留言..."
+              @keydown.enter="submitReply"
+              @keydown.esc="cancelReply"
+            >
+            <div class="comments__reply-actions">
+              <button
+                type="button"
+                class="comments__submit-btn"
+                :disabled="!replyInput.trim()"
+                @click="submitReply"
+              >
+                發布
+              </button>
+              <button
+                type="button"
+                class="comments__cancel-btn"
+                @click="cancelReply"
+              >
+                取消
+              </button>
+            </div>
+          </li>
+        </template>
       </template>
     </ul>
 
@@ -200,6 +427,40 @@ function submitReply() {
         發布
       </button>
     </div>
+
+    <!-- 刪除確認視窗 -->
+    <Teleport to="body">
+      <Transition name="confirm-fade">
+        <div
+          v-if="deleteConfirmId !== null"
+          class="delete-confirm-overlay"
+          @click.self="cancelDelete"
+        >
+          <div class="delete-confirm-dialog" role="dialog" aria-modal="true">
+            <p class="delete-confirm-text">
+              你確定要刪除留言嗎？ 保留下來也許對其他人有幫助哦！
+            </p>
+            <div class="delete-confirm-actions">
+              <button
+                type="button"
+                class="delete-confirm-delete-btn"
+                :disabled="deleteCountdown > 0"
+                @click="executeDelete"
+              >
+                {{ deleteCountdown > 0 ? `刪除（${deleteCountdown}）` : '刪除' }}
+              </button>
+              <button
+                type="button"
+                class="delete-confirm-cancel-btn"
+                @click="cancelDelete"
+              >
+                取消
+              </button>
+            </div>
+          </div>
+        </div>
+      </Transition>
+    </Teleport>
   </section>
 </template>
 
@@ -275,11 +536,11 @@ function submitReply() {
 }
 
 .comments__item--reply {
-  margin-left: var(--reply-indent, 2rem);
+  margin-left: calc(2rem * var(--depth, 1));
 }
 
 .comments__reply-form {
-  margin-left: var(--reply-indent, 2rem);
+  margin-left: calc(2rem * var(--depth, 1));
   padding: var(--spacing-sm);
   display: flex;
   flex-direction: column;
@@ -349,7 +610,8 @@ function submitReply() {
 }
 
 .comments__vote-btn,
-.comments__reply-btn {
+.comments__reply-btn,
+.comments__delete-btn {
   display: flex;
   align-items: center;
   gap: 4px;
@@ -362,7 +624,32 @@ function submitReply() {
 }
 
 .comments__vote-btn:hover,
-.comments__reply-btn:hover {
+.comments__reply-btn:hover,
+.comments__delete-btn:hover {
+  background: var(--color-accent-primary);
+  color: white;
+}
+
+.comments__vote-btn--active {
+  background: var(--color-accent-primary);
+  color: white;
+}
+
+.comments__toggle-replies-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: var(--spacing-xs);
+  padding: 3px 10px;
+  border-radius: var(--radius-full);
+  font-size: var(--font-size-xs);
+  color: var(--color-accent-primary);
+  background: transparent;
+  border: 1px solid var(--color-accent-primary);
+  transition: all var(--transition-fast);
+}
+
+.comments__toggle-replies-btn:hover {
   background: var(--color-accent-primary);
   color: white;
 }
@@ -441,5 +728,89 @@ function submitReply() {
     align-items: flex-start;
     gap: 4px;
   }
+}
+
+.delete-confirm-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.4);
+  backdrop-filter: blur(2px);
+}
+
+.delete-confirm-dialog {
+  background: var(--color-surface);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-md);
+  padding: var(--spacing-xl) var(--spacing-xl);
+  max-width: 360px;
+  width: 90%;
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-lg);
+}
+
+.delete-confirm-text {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-primary);
+  line-height: 1.6;
+  text-align: center;
+}
+
+.delete-confirm-actions {
+  display: flex;
+  gap: var(--spacing-sm);
+  justify-content: center;
+}
+
+.delete-confirm-delete-btn {
+  padding: var(--spacing-sm) var(--spacing-xl);
+  border-radius: var(--radius-full);
+  font-size: var(--font-size-sm);
+  font-weight: 500;
+  color: var(--color-text-muted);
+  background: var(--color-background-alt);
+  border: 1px solid var(--color-text-muted);
+  transition: all var(--transition-fast);
+  min-width: 96px;
+}
+
+.delete-confirm-delete-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.delete-confirm-delete-btn:not(:disabled):hover {
+  background: #e57373;
+  border-color: #e57373;
+  color: white;
+}
+
+.delete-confirm-cancel-btn {
+  padding: var(--spacing-sm) var(--spacing-xl);
+  border-radius: var(--radius-full);
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  color: white;
+  background: var(--color-text-primary);
+  border: 1px solid transparent;
+  transition: all var(--transition-fast);
+}
+
+.delete-confirm-cancel-btn:hover {
+  opacity: 0.85;
+}
+
+.confirm-fade-enter-active,
+.confirm-fade-leave-active {
+  transition: opacity var(--transition-fast);
+}
+
+.confirm-fade-enter-from,
+.confirm-fade-leave-to {
+  opacity: 0;
 }
 </style>

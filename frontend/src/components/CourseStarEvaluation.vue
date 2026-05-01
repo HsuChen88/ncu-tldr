@@ -1,21 +1,12 @@
 <script setup lang="ts">
 import type { CourseRatings } from '@/types'
-import { computed } from 'vue'
 import StarRating from './StarRating.vue'
 
-const props = defineProps<{
+defineProps<{
   ratings: CourseRatings
 }>()
 
-function clampRating(value: number): number {
-  return Math.max(0, Math.min(5, value))
-}
-
-const overallRating = computed(() => {
-  const { reward, score, easiness, teacherStyle } = props.ratings
-  const weighted = reward * 0.35 + score * 0.2 + easiness * 0.15 + teacherStyle * 0.3
-  return Number(clampRating(weighted).toFixed(1))
-})
+const overallRating = 0
 </script>
 
 <template>
@@ -38,12 +29,12 @@ const overallRating = computed(() => {
 
     <div class="rating-card__metrics" aria-label="評分細項">
       <StarRating
-        :rating="ratings.reward"
+        :rating="ratings.gain"
         label="收穫"
         size="sm"
       />
       <StarRating
-        :rating="ratings.score"
+        :rating="ratings.highScore"
         label="分數"
         size="sm"
       />

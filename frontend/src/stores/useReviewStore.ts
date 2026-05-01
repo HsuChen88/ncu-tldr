@@ -1,12 +1,15 @@
+import type { ReactionType } from '@/api/likes'
+import type { SubmitReviewInput } from '@/api/reviews'
 import type { CourseComment } from '@/types'
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
-import { createReview, getReviews } from '@/api/reviews'
-
-const DATE_DASH_REGEX = /-/g
+import { reactToReview } from '@/api/likes'
+import { createReview, deleteReview, getMyReviews, getReviews } from '@/api/reviews'
+import { useAuthStore } from '@/stores/useAuthStore'
 
 export const useReviewStore = defineStore('review', () => {
   const reviewsByCourse = ref<Record<number, CourseComment[]>>({})
+  const myReviews = ref<CourseComment[]>([])
   const isLoading = ref(false)
 
   const totalReviewCount = computed(() =>
@@ -17,77 +20,85 @@ export const useReviewStore = defineStore('review', () => {
     isLoading.value = true
     try {
       const rows = await getReviews(courseId)
-      reviewsByCourse.value = {
-        ...reviewsByCourse.value,
-        [courseId]: rows,
-      }
+      reviewsByCourse.value = { ...reviewsByCourse.value, [courseId]: rows }
     }
     finally {
       isLoading.value = false
     }
   }
 
-  async function submitReview(
-    courseId: number,
-    payload: {
-      user: string
-      title: string
-      content: string
-      ratings: {
-        reward: number
-        score: number
-        easiness: number
-        teacherStyle: number
-      }
-    },
-  ): Promise<CourseComment> {
+  async function submitReview(courseId: number, payload: SubmitReviewInput): Promise<CourseComment> {
+    const authStore = useAuthStore()
+    if (!authStore.isLoggedIn)
+      throw new Error('登入後才能提交評價')
+
     const created = await createReview(courseId, payload)
-    const enriched: CourseComment = {
-      ...created,
-      ratings: payload.ratings,
-    }
     const current = reviewsByCourse.value[courseId] ?? []
     reviewsByCourse.value = {
       ...reviewsByCourse.value,
-      [courseId]: [...current, enriched],
+      [courseId]: [created, ...current],
     }
-    return enriched
+    return created
   }
 
   function getCourseReviews(courseId: number): CourseComment[] {
     return reviewsByCourse.value[courseId] ?? []
   }
 
-  function addReply(
-    courseId: number,
-    parentId: number,
-    content: string,
-    user?: string,
-  ): CourseComment {
+  async function reactToItem(courseId: number, reviewId: number, reaction: ReactionType): Promise<void> {
     const current = reviewsByCourse.value[courseId] ?? []
-    const nextId = current.reduce((max, c) => Math.max(max, c.id), 0) + 1
-    const created: CourseComment = {
-      id: nextId,
-      user: user ?? '匿名同學',
-      title: content.slice(0, 50),
-      content,
-      date: new Date().toISOString().slice(0, 10).replace(DATE_DASH_REGEX, '/'),
-      likes: 0,
-      dislikes: 0,
-      parentId,
-    }
     reviewsByCourse.value = {
       ...reviewsByCourse.value,
-      [courseId]: [...current, created],
+      [courseId]: current.map(r =>
+        r.id !== reviewId
+          ? r
+          : {
+              ...r,
+              likes: reaction === 'like' ? r.likes + 1 : r.likes,
+              dislikes: reaction === 'dislike' ? r.dislikes + 1 : r.dislikes,
+            },
+      ),
     }
-    return created
+    await reactToReview(courseId, reviewId, reaction)
+  }
+
+  async function fetchMyReviews(): Promise<void> {
+    const authStore = useAuthStore()
+    if (!authStore.isLoggedIn)
+      throw new Error('請先登入')
+
+    isLoading.value = true
+    try {
+      myReviews.value = await getMyReviews()
+    }
+    finally {
+      isLoading.value = false
+    }
+  }
+
+  async function removeReview(courseId: number, reviewId: number): Promise<void> {
+    const authStore = useAuthStore()
+    if (!authStore.isLoggedIn)
+      throw new Error('登入後才能刪除評價')
+
+    await deleteReview(courseId, reviewId)
+
+    const current = reviewsByCourse.value[courseId] ?? []
+    reviewsByCourse.value = {
+      ...reviewsByCourse.value,
+      [courseId]: current.filter(review => review.id !== reviewId),
+    }
+    myReviews.value = myReviews.value.filter(review => review.id !== reviewId)
   }
 
   return {
-    addReply,
     fetchReviews,
+    fetchMyReviews,
     getCourseReviews,
     isLoading,
+    myReviews,
+    reactToItem,
+    removeReview,
     reviewsByCourse,
     submitReview,
     totalReviewCount,

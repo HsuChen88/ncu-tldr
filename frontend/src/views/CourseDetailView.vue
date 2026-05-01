@@ -1,104 +1,93 @@
 <script setup lang="ts">
 import { computed, onMounted, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { hasBackendApi } from '@/api/client'
 import CourseDetail from '@/components/CourseDetail.vue'
-import { useAuthStore } from '@/stores/useAuthStore'
 import { useCommentStore } from '@/stores/useCommentStore'
 import { useCourseStore } from '@/stores/useCourseStore'
 import { useReviewStore } from '@/stores/useReviewStore'
 
 const route = useRoute()
-const authStore = useAuthStore()
-const commentStore = useCommentStore()
 const courseStore = useCourseStore()
 const reviewStore = useReviewStore()
+const commentStore = useCommentStore()
 
 const courseId = computed(() => {
   const id = route.params.id
   return typeof id === 'string' ? Number.parseInt(id, 10) : Number(id)
 })
 
-const course = computed(() => {
-  const selected = courseStore.selectedCourse
-  if (selected && selected.id === courseId.value) {
-    const comments = hasBackendApi()
-      ? commentStore.getCourseComments(selected.id)
-      : (reviewStore.getCourseReviews(selected.id).length > 0
-          ? reviewStore.getCourseReviews(selected.id)
-          : selected.comments ?? [])
-    return {
-      ...selected,
-      comments,
-    }
-  }
-  return null
-})
+const course = computed(() => courseStore.selectedCourse)
+const reviews = computed(() => reviewStore.getCourseReviews(courseId.value))
+const comments = computed(() => commentStore.getCourseComments(courseId.value))
 
 async function loadData() {
   if (Number.isNaN(courseId.value))
     return
   await courseStore.fetchCourseById(courseId.value)
-  if (hasBackendApi())
-    await commentStore.fetchComments(courseId.value)
-  else
-    await reviewStore.fetchReviews(courseId.value)
+  await reviewStore.fetchReviews(courseId.value)
+  await commentStore.fetchComments(courseId.value)
 }
 
 async function handleReply(payload: { parentId: number, content: string }) {
   if (Number.isNaN(courseId.value))
     return
-  if (hasBackendApi()) {
-    await commentStore.addReply(courseId.value, payload.parentId, payload.content)
-  }
-  else {
-    reviewStore.addReply(
-      courseId.value,
-      payload.parentId,
-      payload.content,
-      authStore.displayName ?? undefined,
-    )
-  }
+  await commentStore.addReply(courseId.value, {
+    content: payload.content,
+    parentId: payload.parentId,
+  })
+}
+
+async function handleDeleteComment(payload: { commentId: number }) {
+  if (Number.isNaN(courseId.value))
+    return
+  await commentStore.removeComment(courseId.value, payload.commentId)
+}
+
+async function handleSubmitComment(payload: { content: string }) {
+  if (Number.isNaN(courseId.value))
+    return
+  await commentStore.addReply(courseId.value, { content: payload.content })
 }
 
 async function handleSubmitReview(payload: {
+  semester: string
   title: string
-  content: string
+  content: string | null
   ratings: {
-    reward: number
-    score: number
+    gain: number
+    highScore: number
     easiness: number
     teacherStyle: number
-  }
+  } | null
+  weeklyHours: number | null
+  textbook: string | null
 }) {
-  if (!courseStore.selectedCourse) {
+  if (!courseStore.selectedCourse)
     return
-  }
   const selected = courseStore.selectedCourse
-  const reviewCount = selected.summary?.reviewCount ?? 0
-  const nextCount = reviewCount + 1
-  const nextRatings = {
-    reward: Number((((selected.ratings.reward * reviewCount) + payload.ratings.reward) / nextCount).toFixed(2)),
-    score: Number((((selected.ratings.score * reviewCount) + payload.ratings.score) / nextCount).toFixed(2)),
-    easiness: Number((((selected.ratings.easiness * reviewCount) + payload.ratings.easiness) / nextCount).toFixed(2)),
-    teacherStyle: Number((((selected.ratings.teacherStyle * reviewCount) + payload.ratings.teacherStyle) / nextCount).toFixed(2)),
+  if (payload.ratings) {
+    const reviewCount = selected.summary?.reviewCount ?? 0
+    const nextCount = reviewCount + 1
+    const nextRatings = {
+      gain: Number(((((selected.ratings?.gain ?? 0) * reviewCount) + payload.ratings.gain) / nextCount).toFixed(2)),
+      highScore: Number(((((selected.ratings?.highScore ?? 0) * reviewCount) + payload.ratings.highScore) / nextCount).toFixed(2)),
+      easiness: Number(((((selected.ratings?.easiness ?? 0) * reviewCount) + payload.ratings.easiness) / nextCount).toFixed(2)),
+      teacherStyle: Number(((((selected.ratings?.teacherStyle ?? 0) * reviewCount) + payload.ratings.teacherStyle) / nextCount).toFixed(2)),
+    }
+    courseStore.applyReviewRatings(courseId.value, nextRatings)
   }
   await reviewStore.submitReview(courseId.value, {
-    user: authStore.displayName || '匿名同學',
+    semester: payload.semester,
     title: payload.title,
     content: payload.content,
     ratings: payload.ratings,
+    weeklyHours: payload.weeklyHours,
+    textbook: payload.textbook,
   })
-  courseStore.applyReviewRatings(courseId.value, nextRatings)
 }
 
-watch(courseId, async () => {
-  await loadData()
-})
-
-onMounted(async () => {
-  await loadData()
-})
+watch(courseId, loadData)
+onMounted(loadData)
 </script>
 
 <template>
@@ -106,12 +95,18 @@ onMounted(async () => {
     <div v-if="course">
       <CourseDetail
         :course="course"
+        :reviews="reviews"
+        :comments="comments"
         @reply="handleReply"
+        @delete-comment="handleDeleteComment"
         @submit-review="handleSubmitReview"
+        @submit-comment="handleSubmitComment"
       />
     </div>
     <div v-else class="not-found">
-      <p>找不到該課程資訊。</p>
+      <p>
+        找不到該課程資訊。
+      </p>
     </div>
   </div>
 </template>

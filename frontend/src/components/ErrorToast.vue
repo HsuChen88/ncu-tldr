@@ -1,35 +1,77 @@
 <script setup lang="ts">
+import { useFocusTrap } from '@vueuse/integrations/useFocusTrap'
+import { nextTick, onUnmounted, ref, watch } from 'vue'
 import sorryDolphin from '@/assets/sorry_dophin.png'
 
-defineProps<{
+const props = defineProps<{
   visible: boolean
+  title?: string
+  message?: string
 }>()
 
 const emit = defineEmits<{
   close: []
 }>()
 
-function handleOverlayClick(event: MouseEvent) {
-  if ((event.target as HTMLElement).classList.contains('error-overlay'))
-    emit('close')
+const dialogRef = ref<HTMLElement | null>(null)
+const { activate, deactivate } = useFocusTrap(dialogRef, { allowOutsideClick: true })
+
+function closeToast() {
+  emit('close')
 }
+
+function safeActivateFocusTrap() {
+  try {
+    activate()
+  }
+  catch {
+    // Ignore trap activation failures and keep the toast usable.
+  }
+}
+
+function safeDeactivateFocusTrap() {
+  try {
+    deactivate()
+  }
+  catch {
+    // Ignore trap deactivation failures and keep close flow stable.
+  }
+}
+
+watch(
+  () => props.visible,
+  async (visible) => {
+    if (visible) {
+      await nextTick()
+      safeActivateFocusTrap()
+      return
+    }
+
+    safeDeactivateFocusTrap()
+  },
+  { flush: 'post' },
+)
+
+onUnmounted(() => {
+  safeDeactivateFocusTrap()
+})
 
 function handleReport() {
   // TODO: 未來會通知後台管理員此功能有問題，請檢查 log
-  emit('close')
+  closeToast()
 }
 </script>
 
 <template>
   <Teleport to="body">
     <Transition name="error-fade">
-      <div v-if="visible" class="error-overlay" @click="handleOverlayClick">
-        <div class="error-toast" role="alert" aria-label="錯誤訊息">
+      <div v-if="visible" class="error-overlay" @click.self="closeToast">
+        <div ref="dialogRef" class="error-toast" role="alert" aria-label="錯誤訊息">
           <button
             class="error-toast__close"
             type="button"
             aria-label="關閉"
-            @click="emit('close')"
+            @click="closeToast"
           >
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
               <path d="M18 6L6 18M6 6l12 12" />
@@ -46,10 +88,10 @@ function handleReport() {
             </div>
             <div class="error-toast__text">
               <h3 class="error-toast__title">
-                哎呀，出了點小狀況
+                {{ title ?? '哎呀，出了點小狀況' }}
               </h3>
               <p class="error-toast__message">
-                不好意思讓你遇到這個問題了！我們已經知道囉，管理員會盡快來處理，請稍後再試試看吧～
+                {{ message ?? '不好意思讓你遇到這個問題了！我們已經知道囉，管理員會盡快來處理，請稍後再試試看吧～' }}
               </p>
             </div>
           </div>
@@ -71,7 +113,7 @@ function handleReport() {
 .error-overlay {
   position: fixed;
   inset: 0;
-  z-index: 9000;
+  z-index: 9999;
   display: flex;
   align-items: center;
   justify-content: center;

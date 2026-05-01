@@ -1,25 +1,41 @@
 from app.schemas.auth import (
-    AuthTokenResponse,
     LoginRequest,
+    MessageResponse,
     RegisterRequest,
-    UserResponse,
+    UserOut,
 )
-from app.schemas.common import CourseRatings
-from app.schemas.course import Course, CourseSummary, GradingItem
-from app.schemas.review import Review, ReviewCreate
-from app.schemas.wish import WishCourse, WishCreate
+from app.schemas.course import (
+    CourseOut,
+    CoursePairOut,
+    CoursePairsResponse,
+    RatingsOut as CourseRatingsOut,
+    SummaryOut,
+    GradingItem,
+)
+from app.schemas.review import (
+    ReviewCreate,
+    CourseCommentOut,
+    RatingsIn,
+    RatingsOut as ReviewRatingsOut,
+)
+from app.schemas.comment import CommentCreate
+from app.schemas.wishlist import WishCourseOut
 
 __all__ = [
-    "AuthTokenResponse",
-    "Course",
-    "CourseRatings",
-    "CourseSummary",
-    "GradingItem",
     "LoginRequest",
+    "MessageResponse",
     "RegisterRequest",
-    "Review",
+    "UserOut",
+    "CourseOut",
+    "CoursePairOut",
+    "CoursePairsResponse",
+    "CourseRatingsOut",
+    "SummaryOut",
+    "GradingItem",
     "ReviewCreate",
-    "UserResponse",
-    "WishCourse",
-    "WishCreate",
+    "CourseCommentOut",
+    "RatingsIn",
+    "ReviewRatingsOut",
+    "CommentCreate",
+    "WishCourseOut",
 ]

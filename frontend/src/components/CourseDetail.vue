@@ -1,63 +1,91 @@
 <script setup lang="ts">
-import type { Course } from '@/types'
-import { computed } from 'vue'
+import type { Course, CourseComment, TimeSlot } from '@/types'
+import { computed, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import CourseAISummary from '@/components/CourseAISummary.vue'
 import CourseBasicInfo from '@/components/CourseBasicInfo.vue'
 import CourseComments from '@/components/CourseComments.vue'
 import CourseStarEvaluation from '@/components/CourseStarEvaluation.vue'
+import ReviewsPanel from '@/components/ReviewsPanel.vue'
 import SearchBar from '@/components/SearchBar.vue'
+import TimeSlotButton from '@/components/TimeSlotButton.vue'
+import TimeSlotPanel from '@/components/TimeSlotPanel.vue'
 import { useSavedCourses } from '@/composables/useSavedCourses'
+import { useCourseStore } from '@/stores/useCourseStore'
 
 const props = defineProps<{
   course: Course
+  reviews?: CourseComment[]
+  comments?: CourseComment[]
 }>()
 const emit = defineEmits<{
   reply: [{ parentId: number, content: string }]
+  deleteComment: [{ commentId: number }]
+  submitComment: [{ content: string }]
   submitReview: [
     payload: {
+      semester: string
       title: string
-      content: string
+      content: string | null
       ratings: {
-        reward: number
-        score: number
+        gain: number
+        highScore: number
         easiness: number
         teacherStyle: number
-      }
-      weeklyHours: string
-      textbook: string
-      semester: string
+      } | null
+      weeklyHours: number | null
+      textbook: string | null
     },
   ]
 }>()
 
+const router = useRouter()
+const courseStore = useCourseStore()
 const { isSaved, toggleSave } = useSavedCourses()
 
 const saved = computed(() => isSaved(props.course.id))
+const showSlotPanel = ref(false)
+const showReviewsPanel = ref(false)
+const hasActiveSlots = computed(() => courseStore.selectedSlots.length > 0)
 
 function handleToggleSave() {
   toggleSave(props.course.id)
 }
 
-function handleSearch(_query: string) {
-  // Search functionality can be implemented here
+function handleSearch(query: string): void {
+  courseStore.setSearchQuery(query)
+  router.push({ name: 'home' })
+}
+
+function handleSlotSubmit(slots: TimeSlot[]): void {
+  courseStore.setSelectedSlots(slots)
+  router.push({ name: 'home' })
 }
 
 function handleReply(payload: { parentId: number, content: string }) {
   emit('reply', payload)
 }
 
+function handleDeleteComment(payload: { commentId: number }) {
+  emit('deleteComment', payload)
+}
+
+function handleSubmitComment(payload: { content: string }) {
+  emit('submitComment', payload)
+}
+
 function handleSubmitReview(payload: {
+  semester: string
   title: string
-  content: string
+  content: string | null
   ratings: {
-    reward: number
-    score: number
+    gain: number
+    highScore: number
     easiness: number
     teacherStyle: number
-  }
-  weeklyHours: string
-  textbook: string
-  semester: string
+  } | null
+  weeklyHours: number | null
+  textbook: string | null
 }) {
   emit('submitReview', payload)
 }
@@ -87,7 +115,14 @@ function handleSubmitReview(payload: {
         </div>
         <div class="cdp__search-wrapper">
           <SearchBar @search="handleSearch" />
+          <TimeSlotButton :has-active="hasActiveSlots" @open="showSlotPanel = true" />
         </div>
+        <TimeSlotPanel
+          :visible="showSlotPanel"
+          :active-slots="courseStore.selectedSlots"
+          @close="showSlotPanel = false"
+          @submit="handleSlotSubmit"
+        />
       </div>
 
       <!-- AI Hashtags -->
@@ -106,7 +141,7 @@ function handleSubmitReview(payload: {
         <!-- 左側欄：課程基本資訊 + 星星評價 -->
         <aside class="cdp__sidebar">
           <CourseBasicInfo :course="course" />
-          <CourseStarEvaluation :ratings="course.ratings" />
+          <CourseStarEvaluation v-if="course.ratings" :ratings="course.ratings" />
         </aside>
 
         <!-- 右側欄：AI 摘要 + 留言 -->
@@ -114,15 +149,25 @@ function handleSubmitReview(payload: {
           <CourseAISummary
             :summary="course.summary"
             :course-name="course.name"
+            @open-reviews="showReviewsPanel = true"
             @submit-review="handleSubmitReview"
           />
           <CourseComments
-            :comments="course.comments ?? []"
+            :course-id="course.id"
+            :comments="comments ?? []"
             @reply="handleReply"
+            @delete-comment="handleDeleteComment"
+            @submit-comment="handleSubmitComment"
           />
         </div>
       </div>
     </main>
+    <ReviewsPanel
+      :visible="showReviewsPanel"
+      :reviews="reviews ?? []"
+      :course-id="course.id"
+      @close="showReviewsPanel = false"
+    />
   </div>
 </template>
 
@@ -193,7 +238,9 @@ function handleSubmitReview(payload: {
 
 .cdp__search-wrapper {
   flex-shrink: 0;
-  width: 320px;
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-sm);
 }
 
 /* Hashtags */

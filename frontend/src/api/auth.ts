@@ -1,94 +1,54 @@
-import { hasBackendApi, request } from './client'
+import { request } from './client'
 
 export interface AuthUser {
   id: string
   email: string
   displayName: string
   isActive: boolean
+  emailVerified: boolean
 }
 
-export interface AuthResult {
-  accessToken: string
-  tokenType: string
-  user: AuthUser
+export interface MessageResponse {
+  message: string
 }
 
 export interface LoginPayload {
   email: string
   password: string
+  rememberMe?: boolean
 }
 
-export interface RegisterPayload extends LoginPayload {
+export interface RegisterPayload {
+  email: string
+  password: string
   displayName: string
 }
 
-const mockUsers = new Map<string, { id: string, password: string, displayName: string }>([
-  ['demo@cc.ncu.edu.tw', { id: '1', password: 'password123', displayName: 'Demo User' }],
-])
-
-export async function login(payload: LoginPayload): Promise<AuthResult> {
-  if (hasBackendApi()) {
-    return await request<AuthResult>('/auth/login', {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    })
-  }
-
-  const row = mockUsers.get(payload.email)
-  if (!row || row.password !== payload.password) {
-    throw new Error('Invalid email or password')
-  }
-  return {
-    accessToken: `mock-${crypto.randomUUID()}`,
-    tokenType: 'bearer',
-    user: {
-      id: row.id,
-      email: payload.email,
-      displayName: row.displayName,
-      isActive: true,
-    },
-  }
-}
-
-export async function register(payload: RegisterPayload): Promise<AuthResult> {
-  if (hasBackendApi()) {
-    return await request<AuthResult>('/auth/register', {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    })
-  }
-
-  if (mockUsers.has(payload.email)) {
-    throw new Error('Email already registered')
-  }
-  const nextId = String(Math.max(...Array.from(mockUsers.values(), row => Number(row.id)), 0) + 1)
-  mockUsers.set(payload.email, {
-    id: nextId,
-    password: payload.password,
-    displayName: payload.displayName,
+export async function login(payload: LoginPayload): Promise<AuthUser> {
+  return await request<AuthUser>('/api/v1/auth/login', {
+    method: 'POST',
+    body: JSON.stringify(payload),
   })
-  return {
-    accessToken: `mock-${crypto.randomUUID()}`,
-    tokenType: 'bearer',
-    user: {
-      id: nextId,
-      email: payload.email,
-      displayName: payload.displayName,
-      isActive: true,
-    },
-  }
 }
 
-export async function getMe(token: string): Promise<AuthUser> {
-  if (hasBackendApi()) {
-    return await request<AuthUser>('/auth/me', { token })
-  }
-  const email = [...mockUsers.keys()][0] ?? ''
-  const row = mockUsers.get(email)
-  return {
-    id: row?.id ?? '0',
-    email,
-    displayName: row?.displayName ?? '',
-    isActive: true,
-  }
+export async function register(payload: RegisterPayload): Promise<MessageResponse> {
+  return await request<MessageResponse>('/api/v1/auth/register', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })
+}
+
+export async function resendVerification(email: string): Promise<MessageResponse> {
+  return await request<MessageResponse>('/api/v1/auth/resend-verification', {
+    method: 'POST',
+    body: JSON.stringify({ email }),
+  })
+}
+
+export async function getMe(): Promise<AuthUser> {
+  return await request<AuthUser>('/api/v1/auth/me')
+}
+
+export async function logoutApi(): Promise<void> {
+  await request<MessageResponse>('/api/v1/auth/logout', { method: 'POST' })
 }

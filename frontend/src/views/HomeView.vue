@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import type { Course, SortCriterion, WishCourse } from '@/types'
+import type { Course, SortCriterion, TimeSlot, WishCourse } from '@/types'
+import { useDebounceFn } from '@vueuse/core'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import CourseFilterSort from '@/components/CourseFilterSort.vue'
@@ -7,6 +8,8 @@ import CourseGrid from '@/components/CourseGrid.vue'
 import CoursePagination from '@/components/CoursePagination.vue'
 import SavedCoursesPanel from '@/components/SavedCoursesPanel.vue'
 import SearchBar from '@/components/SearchBar.vue'
+import TimeSlotButton from '@/components/TimeSlotButton.vue'
+import TimeSlotPanel from '@/components/TimeSlotPanel.vue'
 import WishingWell from '@/components/WishingWell.vue'
 import { useSavedCourses } from '@/composables/useSavedCourses'
 import { useCourseStore } from '@/stores/useCourseStore'
@@ -62,15 +65,21 @@ function handleSelectCourse(course: Course) {
   router.push({ name: 'course-detail', params: { id: course.id } })
 }
 
-function handleSearch(query: string) {
+const showSlotPanel = ref(false)
+const hasActiveSlots = computed(() => courseStore.selectedSlots.length > 0)
+
+const handleSearch = useDebounceFn((query: string) => {
   courseStore.setSearchQuery(query)
+}, 300)
+
+function handleSlotSubmit(slots: TimeSlot[]): void {
+  courseStore.setSelectedSlots(slots)
+  courseStore.fetchCourses()
+  currentPage.value = 1
 }
 
 function handleWishCourseSelect(course: WishCourse) {
-  const found = courseStore.courses.find(c => c.name === course.name)
-  if (found) {
-    handleSelectCourse(found)
-  }
+  router.push({ name: 'course-detail', params: { id: course.id } })
 }
 </script>
 
@@ -84,7 +93,14 @@ function handleWishCourseSelect(course: WishCourse) {
       <!-- 搜尋欄 -->
       <div class="main__search">
         <SearchBar @search="handleSearch" />
+        <TimeSlotButton :has-active="hasActiveSlots" @open="showSlotPanel = true" />
       </div>
+      <TimeSlotPanel
+        :visible="showSlotPanel"
+        :active-slots="courseStore.selectedSlots"
+        @close="showSlotPanel = false"
+        @submit="handleSlotSubmit"
+      />
 
       <!-- 篩選與排序控制 -->
       <CourseFilterSort
@@ -131,7 +147,9 @@ function handleWishCourseSelect(course: WishCourse) {
 
 .main__search {
   display: flex;
+  align-items: center;
   justify-content: center;
+  gap: var(--spacing-sm);
   margin-bottom: var(--spacing-2xl);
 }
 

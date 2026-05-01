@@ -1,25 +1,47 @@
-from pydantic import BaseModel, EmailStr, Field
+import re
+from uuid import UUID
 
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
-class LoginRequest(BaseModel):
-    email: EmailStr
-    password: str = Field(min_length=8, max_length=128)
+_NCU_EMAIL_RE = re.compile(r"^[0-9]+@cc\.ncu\.edu\.tw$")
 
 
 class RegisterRequest(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    email: str
+    password: str
+    display_name: str = Field(alias="displayName")
+
+    @field_validator("email")
+    @classmethod
+    def must_be_ncu_email(cls, v: str) -> str:
+        if not _NCU_EMAIL_RE.match(v):
+            raise ValueError("必須是 NCU 學生信箱（學號@cc.ncu.edu.tw）")
+        return v.lower()
+
+
+class LoginRequest(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
     email: EmailStr
-    password: str = Field(min_length=8, max_length=128)
-    displayName: str = Field(min_length=1, max_length=100)
+    password: str
+    remember_me: bool = Field(alias="rememberMe", default=False)
 
 
-class UserResponse(BaseModel):
-    id: str
+class ResendVerificationRequest(BaseModel):
     email: EmailStr
-    displayName: str
-    isActive: bool = True
 
 
-class AuthTokenResponse(BaseModel):
-    accessToken: str
-    tokenType: str = "bearer"
-    user: UserResponse
+class MessageResponse(BaseModel):
+    message: str
+
+
+class UserOut(BaseModel):
+    model_config = ConfigDict(populate_by_name=True, from_attributes=True)
+
+    id: UUID
+    email: str
+    display_name: str = Field(alias="displayName")
+    is_active: bool = Field(alias="isActive")
+    email_verified: bool = Field(alias="emailVerified")

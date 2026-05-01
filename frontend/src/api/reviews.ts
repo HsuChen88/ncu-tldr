@@ -1,38 +1,90 @@
 import type { CourseComment, CourseRatings } from '@/types'
-import { mockCourses } from '@/mock/courses'
-import { hasBackendApi, request } from './client'
+import { request } from './client'
 
-export interface CreateReviewPayload {
+interface RawReview {
+  id: number
+  courseId?: number
   user: string
   title: string
-  content: string
-  ratings: CourseRatings
+  content: string | null
+  date: string
+  likes: number
+  dislikes: number
+  parentId: number | null
+  isDeleted?: boolean
+  canDelete?: boolean
+  ratings: {
+    gain: number | null
+    highScore: number | null
+    easiness: number | null
+    teacherStyle: number | null
+  } | null
+  semester: string | null
+  weeklyHours: number | null
+  textbook: string | null
+}
+
+function normalizeReview(raw: RawReview): CourseComment {
+  return {
+    id: raw.id,
+    courseId: raw.courseId,
+    user: raw.user,
+    title: raw.title,
+    content: raw.content ?? '',
+    date: raw.date,
+    likes: raw.likes,
+    dislikes: raw.dislikes,
+    parentId: raw.parentId ?? undefined,
+    isDeleted: raw.isDeleted ?? false,
+    canDelete: raw.canDelete ?? false,
+    ratings: raw.ratings ?? undefined,
+    weeklyHours: raw.weeklyHours,
+    textbook: raw.textbook,
+  }
+}
+
+export interface SubmitReviewInput {
+  semester: string
+  title: string
+  content: string | null
+  ratings: CourseRatings | null
+  weeklyHours: number | null
+  textbook: string | null
 }
 
 export async function getReviews(courseId: number): Promise<CourseComment[]> {
-  if (hasBackendApi()) {
-    return await request<CourseComment[]>(`/courses/${courseId}/reviews`)
-  }
-  const course = mockCourses.find(row => row.id === courseId)
-  return course?.comments ? [...course.comments] : []
+  const raw = await request<RawReview[]>(`/api/v1/courses/${courseId}/reviews`)
+  return raw.map(normalizeReview)
 }
 
-export async function createReview(courseId: number, payload: CreateReviewPayload): Promise<CourseComment> {
-  if (hasBackendApi()) {
-    return await request<CourseComment>(`/courses/${courseId}/reviews`, {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    })
-  }
-  const course = mockCourses.find(row => row.id === courseId)
-  const nextId = (course?.comments ?? []).reduce((maxId, row) => Math.max(maxId, row.id), 0) + 1
-  return {
-    id: nextId,
-    user: payload.user,
-    title: payload.title,
-    content: payload.content,
-    date: new Date().toISOString().slice(0, 10),
-    likes: 0,
-    dislikes: 0,
-  }
+export async function getMyReviews(): Promise<CourseComment[]> {
+  const raw = await request<RawReview[]>('/api/v1/auth/me/reviews')
+  return raw.map(normalizeReview)
+}
+
+export async function createReview(
+  courseId: number,
+  payload: SubmitReviewInput,
+): Promise<CourseComment> {
+  const raw = await request<RawReview>(`/api/v1/courses/${courseId}/reviews`, {
+    method: 'POST',
+    body: JSON.stringify({
+      semester: payload.semester,
+      title: payload.title,
+      content: payload.content,
+      ratings: payload.ratings,
+      weeklyHours: payload.weeklyHours,
+      textbook: payload.textbook,
+    }),
+  })
+  return normalizeReview(raw)
+}
+
+export async function deleteReview(
+  courseId: number,
+  reviewId: number,
+): Promise<void> {
+  await request<void>(`/api/v1/courses/${courseId}/reviews/${reviewId}`, {
+    method: 'DELETE',
+  })
 }

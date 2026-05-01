@@ -1,34 +1,67 @@
-from datetime import UTC, datetime, timedelta
+import asyncio
+import hashlib
+import logging
+import secrets
+from datetime import datetime, timedelta, timezone
 
 import bcrypt
-from jose import JWTError, jwt
+from jose import jwt
 
 from app.config import get_settings
 
+_settings = get_settings()
+_SECRET_KEY: str = _settings.jwt_secret_key
+_ALGORITHM = "HS256"
+_ACCESS_TOKEN_EXPIRE_MINUTES = _settings.access_token_expire_minutes
+logger = logging.getLogger(__name__)
+
 
 def hash_password(plain: str) -> str:
-    return bcrypt.hashpw(plain.encode(), bcrypt.gensalt()).decode()
+    try:
+        return bcrypt.hashpw(plain.encode(), bcrypt.gensalt()).decode()
+    except Exception:
+        logger.exception("Failed to hash password")
+        raise
 
 
 def verify_password(plain: str, hashed: str) -> bool:
-    return bcrypt.checkpw(plain.encode(), hashed.encode())
-
-
-def create_access_token(sub: str, expires_delta: timedelta | None = None) -> str:
-    settings = get_settings()
-    expire = datetime.now(UTC) + (expires_delta or timedelta(minutes=settings.jwt_expire_minutes))
-    return jwt.encode(
-        {"sub": sub, "exp": expire},
-        settings.jwt_secret_key,
-        algorithm=settings.jwt_algorithm,
-    )
-
-
-def decode_access_token(token: str) -> str | None:
-    """Return the `sub` claim (user-id) or *None* on any failure."""
-    settings = get_settings()
     try:
-        payload = jwt.decode(token, settings.jwt_secret_key, algorithms=[settings.jwt_algorithm])
-        return payload.get("sub")
-    except JWTError:
-        return None
+        return bcrypt.checkpw(plain.encode(), hashed.encode())
+    except Exception:
+        logger.exception("Failed to verify password hash")
+        raise
+
+
+async def async_hash_password(plain: str) -> str:
+    return await asyncio.to_thread(hash_password, plain)
+
+
+async def async_verify_password(plain: str, hashed: str) -> bool:
+    return await asyncio.to_thread(verify_password, plain, hashed)
+
+
+def create_access_token(sub: str) -> str:
+    expire = datetime.now(timezone.utc) + timedelta(
+        minutes=_ACCESS_TOKEN_EXPIRE_MINUTES
+    )
+    payload = {"sub": sub, "exp": expire}
+    return jwt.encode(payload, _SECRET_KEY, algorithm=_ALGORITHM)
+
+
+def decode_access_token(token: str) -> str:
+    try:
+        payload = jwt.decode(token, _SECRET_KEY, algorithms=[_ALGORITHM])
+        return str(payload["sub"])
+    except Exception:
+        logger.warning("Access token decode failed")
+        raise
+
+
+def generate_refresh_token_str() -> str:
+    """Return a 64-char URL-safe random token (raw, not hashed)."""
+    return secrets.token_urlsafe(48)
+
+
+def hash_token(raw: str) -> str:
+    """SHA-256 hex digest of a raw token. Store this in the DB, never the raw value."""
+    return hashlib.sha256(raw.encode()).hexdigest()

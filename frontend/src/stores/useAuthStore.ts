@@ -1,31 +1,24 @@
+import type { AuthUser } from '@/api/auth'
+
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
-import { getMe, login, register } from '@/api/auth'
 
-const AUTH_TOKEN_KEY = 'ncu-tldr-token'
-
-interface AuthUser {
-  id: string
-  email: string
-  displayName: string
-  isActive: boolean
-}
+import { getMe, login, logoutApi, register } from '@/api/auth'
 
 export const useAuthStore = defineStore('auth', () => {
-  const token = ref<string | null>(localStorage.getItem(AUTH_TOKEN_KEY))
   const user = ref<AuthUser | null>(null)
   const isLoading = ref(false)
+  const isInitialized = ref(false)
 
-  const isLoggedIn = computed(() => Boolean(token.value && user.value))
+  let _hydrationPromise: Promise<void> | null = null
+
+  const isLoggedIn = computed(() => user.value !== null)
   const displayName = computed(() => user.value?.displayName ?? '')
 
-  async function loginWithPassword(email: string, password: string): Promise<void> {
+  async function loginWithPassword(email: string, password: string, rememberMe = false): Promise<void> {
     isLoading.value = true
     try {
-      const result = await login({ email, password })
-      token.value = result.accessToken
-      user.value = result.user
-      localStorage.setItem(AUTH_TOKEN_KEY, result.accessToken)
+      user.value = await login({ email, password, rememberMe })
     }
     finally {
       isLoading.value = false
@@ -39,43 +32,42 @@ export const useAuthStore = defineStore('auth', () => {
   ): Promise<void> {
     isLoading.value = true
     try {
-      const result = await register({ email, password, displayName: displayNameValue })
-      token.value = result.accessToken
-      user.value = result.user
-      localStorage.setItem(AUTH_TOKEN_KEY, result.accessToken)
+      await register({ email, password, displayName: displayNameValue })
     }
     finally {
       isLoading.value = false
     }
   }
 
-  async function hydrateFromStorage(): Promise<void> {
-    if (!token.value) {
-      return
-    }
-    try {
-      user.value = await getMe(token.value)
-    }
-    catch {
-      logout()
-    }
+  function hydrateFromStorage(): Promise<void> {
+    if (_hydrationPromise)
+      return _hydrationPromise
+    _hydrationPromise = getMe()
+      .then((me) => { user.value = me })
+      .catch(() => { user.value = null })
+      .finally(() => { isInitialized.value = true })
+    return _hydrationPromise
   }
 
-  function logout(): void {
-    token.value = null
+  async function logout(): Promise<void> {
+    try {
+      await logoutApi()
+    }
+    catch {
+      // ignore — clear local state regardless
+    }
     user.value = null
-    localStorage.removeItem(AUTH_TOKEN_KEY)
   }
 
   return {
     displayName,
     hydrateFromStorage,
+    isInitialized,
     isLoading,
     isLoggedIn,
     loginWithPassword,
     logout,
     registerWithPassword,
-    token,
     user,
   }
 })

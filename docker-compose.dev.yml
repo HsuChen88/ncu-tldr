@@ -5,10 +5,15 @@ services:
     image: postgres:18
     ports:
       - "5432:5432"
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: ncu_tldr
 
   frontend:
     container_name: ncu-tldr-dev-frontend
     build:
+      context: ./frontend
       dockerfile: Dockerfile
       target: dev
     ports:
@@ -36,13 +41,30 @@ services:
           path: ./frontend/vite.config.ts
           target: /app/vite.config.ts
 
+  redis:
+    container_name: ncu-tldr-dev-redis
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
   backend:
     container_name: ncu-tldr-dev-backend
     build:
+      context: ./backend
       dockerfile: Dockerfile
       target: dev
     ports:
       - "8000:8000"
+    env_file:
+      - ./.env
+    depends_on:
+      - db
+      - redis
     develop:
       watch:
         - action: rebuild
@@ -62,3 +84,35 @@ services:
         - action: sync
           path: ./backend/alembic.ini
           target: /app/alembic.ini
+
+  redisinsight:
+    container_name: ncu-tldr-dev-redisinsight
+    ports:
+      - "5540:5540"
+
+  worker:
+    container_name: ncu-tldr-dev-worker
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+      target: dev
+    env_file:
+      - ./.env
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    command: ["uv", "run", "arq", "worker.WorkerSettings"]
+    develop:
+      watch:
+        - action: rebuild
+          path: ./backend/pyproject.toml
+        - action: rebuild
+          path: ./backend/uv.lock
+        - action: sync
+          path: ./backend/app/
+          target: /app/app/
+        - action: sync
+          path: ./backend/worker.py
+          target: /app/worker.py

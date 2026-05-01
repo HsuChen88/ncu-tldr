@@ -1,63 +1,69 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
-import { ApiError } from '@/api/client'
+import { useFocusTrap } from '@vueuse/integrations/useFocusTrap'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import wishingAnimation from '@/assets/wishing_animation_3s.mp4'
+import ErrorToast from '@/components/ErrorToast.vue'
+import { useFormValidation } from '@/composables/useFormValidation'
+import { wishFormSchema } from '@/schemas'
 import { useCoursePairsStore } from '@/stores/useCoursePairsStore'
 import { useWishStore } from '@/stores/useWishStore'
 
-interface WishFormPayload {
-  name: string
-  teacher: string
-}
-
-type SubmissionState = 'idle' | 'submitting' | 'success' | 'failure'
+type SubmissionState = 'idle' | 'submitting' | 'success'
 
 const emit = defineEmits<{
   close: []
-  submit: [payload: WishFormPayload]
 }>()
 
 const pairsStore = useCoursePairsStore()
 const wishStore = useWishStore()
 
-const form = reactive<WishFormPayload>({
-  name: '',
-  teacher: '',
-})
+const { form, errors, validateAll, touchField, getFieldError } = useFormValidation(
+  wishFormSchema,
+  { name: '', teacher: '' },
+)
 
 const submissionState = ref<SubmissionState>('idle')
-const failureReason = ref('')
+const showErrorToast = ref(false)
+const showCourseDropdown = ref(false)
+const showTeacherDropdown = ref(false)
+const dialogRef = ref<HTMLElement | null>(null)
+const { activate, deactivate } = useFocusTrap(dialogRef, { allowOutsideClick: true })
 
 onMounted(async () => {
   await pairsStore.fetchPairs()
+  activate()
 })
+
+onUnmounted(() => deactivate())
 
 const filteredCourseNames = computed(() => {
   const teacher = form.teacher.trim()
-  if (teacher) {
-    return pairsStore.getCourseNamesByTeacher(teacher).slice(0, 12)
+  const courseKeyword = form.name.trim().toLowerCase()
+  const exactTeacherMatch = teacher.length > 0 && pairsStore.pairs.some(p => p.teacher === teacher)
+  if (exactTeacherMatch) {
+    const courses = [...new Set(pairsStore.pairs.filter(p => p.teacher === teacher).map(p => p.courseName))]
+    if (!courseKeyword)
+      return courses.slice(0, 12)
+    return courses.filter(n => n.toLowerCase().includes(courseKeyword)).slice(0, 12)
   }
-  const keyword = form.name.trim().toLowerCase()
-  if (!keyword)
+  if (!courseKeyword)
     return pairsStore.getCourseNamesByTeacher('').slice(0, 12)
-  return pairsStore
-    .getCourseNamesByTeacher('')
-    .filter(n => n.toLowerCase().includes(keyword))
-    .slice(0, 12)
+  return pairsStore.getCourseNamesByTeacher('').filter(n => n.toLowerCase().includes(courseKeyword)).slice(0, 12)
 })
 
 const filteredTeachers = computed(() => {
   const name = form.name.trim()
-  if (name) {
-    return pairsStore.getTeachersByCourseName(name).slice(0, 12)
+  const teacherKeyword = form.teacher.trim().toLowerCase()
+  const exactCourseMatch = name.length > 0 && pairsStore.pairs.some(p => p.courseName === name)
+  if (exactCourseMatch) {
+    const teachers = [...new Set(pairsStore.pairs.filter(p => p.courseName === name).map(p => p.teacher))]
+    if (!teacherKeyword)
+      return teachers.slice(0, 12)
+    return teachers.filter(t => t.toLowerCase().includes(teacherKeyword)).slice(0, 12)
   }
-  const keyword = form.teacher.trim().toLowerCase()
-  if (!keyword)
+  if (!teacherKeyword)
     return pairsStore.getTeachersByCourseName('').slice(0, 12)
-  return pairsStore
-    .getTeachersByCourseName('')
-    .filter(t => t.toLowerCase().includes(keyword))
-    .slice(0, 12)
+  return pairsStore.getTeachersByCourseName('').filter(t => t.toLowerCase().includes(teacherKeyword)).slice(0, 12)
 })
 
 const canSubmit = computed(() => {
@@ -66,44 +72,77 @@ const canSubmit = computed(() => {
   return name.length > 0 && teacher.length > 0 && pairsStore.isValidPair(name, teacher)
 })
 
+function selectCourseName(name: string) {
+  form.name = name
+  showCourseDropdown.value = false
+  touchField('name')
+}
+
+function selectTeacher(teacher: string) {
+  form.teacher = teacher
+  showTeacherDropdown.value = false
+  touchField('teacher')
+}
+
+function onCourseNameBlur() {
+  touchField('name')
+  setTimeout(() => {
+    showCourseDropdown.value = false
+  }, 150)
+}
+
+function onTeacherBlur() {
+  touchField('teacher')
+  setTimeout(() => {
+    showTeacherDropdown.value = false
+  }, 150)
+}
+
 function handleOverlayClick(event: MouseEvent) {
-  if ((event.target as HTMLElement).classList.contains('wish-overlay')) {
+  if ((event.target as HTMLElement).classList.contains('wish-overlay'))
     emit('close')
-  }
+}
+
+function closeErrorToast() {
+  showErrorToast.value = false
 }
 
 async function handleSubmit() {
-  if (!canSubmit.value)
+  if (!validateAll())
     return
 
-  const payload: WishFormPayload = {
-    name: form.name.trim(),
-    teacher: form.teacher.trim(),
-  }
-  submissionState.value = 'submitting'
-  failureReason.value = ''
-  try {
-    await wishStore.createWish(payload)
-    submissionState.value = 'success'
-    emit('submit', payload)
-  }
-  catch (e) {
-    submissionState.value = 'failure'
-    failureReason.value = e instanceof ApiError ? e.message : '許願失敗，請稍後再試'
-  }
-}
+  const name = form.name.trim()
+  const teacher = form.teacher.trim()
 
-function handleRetry() {
-  submissionState.value = 'idle'
-  failureReason.value = ''
+  if (!pairsStore.isValidPair(name, teacher)) {
+    errors._form = '此課程與教師的組合不存在，請重新選擇'
+    return
+  }
+
+  const courseId = pairsStore.getCourseIdByPair(name, teacher)
+  if (courseId === undefined) {
+    errors._form = '找不到對應課程，請重新選擇'
+    return
+  }
+
+  submissionState.value = 'submitting'
+  try {
+    await wishStore.voteForCourseById(courseId)
+    submissionState.value = 'success'
+  }
+  catch {
+    submissionState.value = 'idle'
+    showErrorToast.value = true
+  }
 }
 </script>
 
 <template>
+  <ErrorToast :visible="showErrorToast" @close="closeErrorToast" />
   <Teleport to="body">
     <Transition name="wish-fade">
-      <div v-show="true" class="wish-overlay" @click="handleOverlayClick">
-        <div class="wish-toast" role="dialog" aria-label="課程許願池表單">
+      <div v-if="true" class="wish-overlay" @click="handleOverlayClick">
+        <div ref="dialogRef" class="wish-toast" role="dialog" aria-label="課程許願池表單">
           <div v-if="submissionState !== 'success'" class="wish-toast__header">
             <h3 class="wish-toast__title">
               課程許願池
@@ -143,31 +182,6 @@ function handleRetry() {
                   太棒了！
                 </button>
               </div>
-              <div
-                v-else-if="submissionState === 'failure'"
-                key="failure"
-                class="wish-toast__result wish-toast__result--failure"
-                role="alert"
-                aria-live="assertive"
-              >
-                <div class="wish-toast__result-icon wish-toast__result-icon--failure">
-                  ✕
-                </div>
-                <p class="wish-toast__result-text">
-                  許願失敗
-                </p>
-                <p v-if="failureReason" class="wish-toast__result-reason">
-                  {{ failureReason }}
-                </p>
-                <div class="wish-toast__result-actions">
-                  <button class="wish-toast__result-btn wish-toast__result-btn--secondary" type="button" @click="handleRetry">
-                    再試一次
-                  </button>
-                  <button class="wish-toast__result-btn" type="button" @click="emit('close')">
-                    關閉
-                  </button>
-                </div>
-              </div>
               <form
                 v-else
                 key="form"
@@ -177,40 +191,80 @@ function handleRetry() {
                 <label class="wish-toast__label" for="wish-course-name">
                   許願課程名稱
                 </label>
-                <input
-                  id="wish-course-name"
-                  v-model="form.name"
-                  type="text"
-                  list="wish-course-name-options"
-                  class="wish-toast__input"
-                  placeholder="請輸入課程名稱"
-                >
-                <datalist id="wish-course-name-options">
-                  <option
-                    v-for="courseName in filteredCourseNames"
-                    :key="courseName"
-                    :value="courseName"
-                  />
-                </datalist>
+                <div class="wish-toast__field-wrapper">
+                  <input
+                    id="wish-course-name"
+                    v-model="form.name"
+                    type="text"
+                    class="wish-toast__input"
+                    :class="{ 'wish-toast__input--error': getFieldError('name') }"
+                    placeholder="請輸入課程名稱"
+                    autocomplete="off"
+                    @focus="showCourseDropdown = true"
+                    @blur="onCourseNameBlur"
+                    @keydown.escape="showCourseDropdown = false"
+                  >
+                  <ul
+                    v-if="showCourseDropdown && filteredCourseNames.length > 0"
+                    class="wish-toast__dropdown"
+                    role="listbox"
+                    aria-label="課程名稱選項"
+                  >
+                    <li
+                      v-for="courseName in filteredCourseNames"
+                      :key="courseName"
+                      class="wish-toast__dropdown-option"
+                      role="option"
+                      @mousedown.prevent="selectCourseName(courseName)"
+                    >
+                      {{ courseName }}
+                    </li>
+                  </ul>
+                </div>
+                <p v-if="getFieldError('name')" class="wish-toast__field-error">
+                  {{ getFieldError('name') }}
+                </p>
 
                 <label class="wish-toast__label" for="wish-course-teacher">
                   授課教師
                 </label>
-                <input
-                  id="wish-course-teacher"
-                  v-model="form.teacher"
-                  type="text"
-                  list="wish-course-teacher-options"
-                  class="wish-toast__input"
-                  placeholder="請輸入教師姓名"
-                >
-                <datalist id="wish-course-teacher-options">
-                  <option
-                    v-for="teacher in filteredTeachers"
-                    :key="teacher"
-                    :value="teacher"
-                  />
-                </datalist>
+                <div class="wish-toast__field-wrapper">
+                  <input
+                    id="wish-course-teacher"
+                    v-model="form.teacher"
+                    type="text"
+                    class="wish-toast__input"
+                    :class="{ 'wish-toast__input--error': getFieldError('teacher') }"
+                    placeholder="請輸入教師姓名"
+                    autocomplete="off"
+                    @focus="showTeacherDropdown = true"
+                    @blur="onTeacherBlur"
+                    @keydown.escape="showTeacherDropdown = false"
+                  >
+                  <ul
+                    v-if="showTeacherDropdown && filteredTeachers.length > 0"
+                    class="wish-toast__dropdown"
+                    role="listbox"
+                    aria-label="教師名稱選項"
+                  >
+                    <li
+                      v-for="teacher in filteredTeachers"
+                      :key="teacher"
+                      class="wish-toast__dropdown-option"
+                      role="option"
+                      @mousedown.prevent="selectTeacher(teacher)"
+                    >
+                      {{ teacher }}
+                    </li>
+                  </ul>
+                </div>
+                <p v-if="getFieldError('teacher')" class="wish-toast__field-error">
+                  {{ getFieldError('teacher') }}
+                </p>
+
+                <p v-if="errors._form" class="wish-toast__field-error">
+                  {{ errors._form }}
+                </p>
 
                 <p v-if="form.name.trim() && form.teacher.trim() && !canSubmit" class="wish-toast__hint">
                   此課程與教師的組合不存在
@@ -302,6 +356,10 @@ function handleRetry() {
   color: var(--color-text-secondary);
 }
 
+.wish-toast__field-wrapper {
+  position: relative;
+}
+
 .wish-toast__input {
   width: 100%;
   padding: 10px 14px;
@@ -309,7 +367,6 @@ function handleRetry() {
   background: var(--color-background-alt);
   font-size: var(--font-size-sm);
   color: var(--color-text-primary);
-  margin-bottom: var(--spacing-sm);
   transition: box-shadow var(--transition-fast);
 }
 
@@ -321,9 +378,47 @@ function handleRetry() {
   box-shadow: 0 0 0 2px var(--color-accent-primary);
 }
 
+.wish-toast__input--error {
+  border-color: var(--color-error, #c0392b);
+  box-shadow: 0 0 0 2px rgba(192, 57, 43, 0.12);
+}
+
+.wish-toast__dropdown {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  z-index: 10;
+  background: var(--color-surface);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-md);
+  max-height: 200px;
+  overflow-y: auto;
+  padding: var(--spacing-xs) 0;
+  list-style: none;
+}
+
+.wish-toast__dropdown-option {
+  padding: 8px 14px;
+  font-size: var(--font-size-sm);
+  color: var(--color-text-primary);
+  cursor: pointer;
+  transition: background var(--transition-fast);
+}
+
+.wish-toast__dropdown-option:hover {
+  background: var(--color-background-alt);
+}
+
+.wish-toast__field-error {
+  margin-top: calc(var(--spacing-xs) * -1);
+  font-size: var(--font-size-xs);
+  color: var(--color-error, #c0392b);
+}
+
 .wish-toast__hint {
   font-size: var(--font-size-xs);
-  color: var(--color-danger, #e53e3e);
+  color: var(--color-error, #e53e3e);
   margin: 0;
 }
 
@@ -381,59 +476,15 @@ function handleRetry() {
   margin-bottom: var(--spacing-md);
 }
 
-.wish-toast__result--failure {
-  /* reserved for future failure animation */
-}
-
-.wish-toast__result-icon {
-  width: 48px;
-  height: 48px;
-  margin: 0 auto var(--spacing-md);
-  border-radius: 50%;
-  background: var(--color-accent-secondary);
-  color: white;
-  font-size: var(--font-size-xl);
-  font-weight: 700;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: transform var(--transition-fast);
-}
-
-.wish-toast__result-icon--failure {
-  background: var(--color-danger, #e53e3e);
-}
-
-.wish-toast__result-text {
-  font-size: var(--font-size-sm);
-  color: var(--color-text-secondary);
-  line-height: 1.7;
-  margin: 0 auto var(--spacing-sm);
-}
-
-.wish-toast__result-reason {
-  font-size: var(--font-size-xs);
-  color: var(--color-text-muted);
-  line-height: 1.5;
-  margin: 0 auto var(--spacing-md);
-  max-width: 320px;
-}
-
-.wish-toast__result-actions {
-  display: flex;
-  gap: var(--spacing-sm);
-  justify-content: center;
-  flex-wrap: wrap;
-  margin-top: var(--spacing-md);
-}
-
 .wish-toast__result-btn {
-  padding: 10px var(--spacing-xl);
+  margin-top: var(--spacing-md);
+  width: 100%;
+  padding: 12px;
   border-radius: var(--radius-full);
   background: var(--color-accent-primary);
   color: white;
-  font-weight: 600;
   font-size: var(--font-size-sm);
+  font-weight: 600;
   transition: all var(--transition-fast);
 }
 
@@ -441,16 +492,6 @@ function handleRetry() {
   background: var(--color-text-primary);
   transform: translateY(-1px);
   box-shadow: var(--shadow-md);
-}
-
-.wish-toast__result-btn--secondary {
-  background: var(--color-background-alt);
-  color: var(--color-text-primary);
-}
-
-.wish-toast__result-btn--secondary:hover {
-  background: var(--color-text-muted);
-  color: white;
 }
 
 .wish-fade-enter-active,

@@ -1,42 +1,31 @@
 import type { WishCourse } from '@/types'
-import { mockWishList } from '@/mock/wishList'
-import { hasBackendApi, request } from './client'
+import { request } from './client'
 
-export interface AddWishPayload {
-  name: string
-  teacher: string
+interface WishCourseRaw {
+  course_id: number
+  title: string
+  vote_count: number
+  has_voted: boolean
+}
+
+function toWishCourse(raw: WishCourseRaw): WishCourse {
+  return {
+    courseId: raw.course_id,
+    title: raw.title,
+    voteCount: raw.vote_count,
+    hasVoted: raw.has_voted,
+  }
 }
 
 export async function getWishlist(): Promise<WishCourse[]> {
-  if (hasBackendApi()) {
-    return await request<WishCourse[]>('/wishlist')
-  }
-  return mockWishList.map(row => ({ ...row, voteCount: 1 }))
+  const data = await request<WishCourseRaw[]>('/api/v1/wishlist')
+  return data.map(toWishCourse)
 }
 
-export async function addWish(payload: AddWishPayload, token?: string): Promise<WishCourse> {
-  if (hasBackendApi()) {
-    return await request<WishCourse>('/wishlist', {
-      method: 'POST',
-      body: JSON.stringify(payload),
-      token,
-    })
-  }
-  const existing = mockWishList.find(row => row.name === payload.name && row.teacher === payload.teacher)
-  if (existing) {
-    return { ...existing, voteCount: 2 }
-  }
-  const nextId = mockWishList.reduce((maxId, row) => Math.max(maxId, row.id), 0) + 1
-  return {
-    id: nextId,
-    name: payload.name,
-    teacher: payload.teacher,
-    voteCount: 1,
-  }
+export async function voteForCourse(courseId: number): Promise<void> {
+  await request<void>(`/api/v1/wishlist/${courseId}`, { method: 'POST' })
 }
 
-export async function removeWish(wishId: number, token?: string): Promise<void> {
-  if (hasBackendApi()) {
-    await request<void>(`/wishlist/${wishId}`, { method: 'DELETE', token })
-  }
+export async function unvoteForCourse(courseId: number): Promise<void> {
+  await request<void>(`/api/v1/wishlist/${courseId}`, { method: 'DELETE' })
 }

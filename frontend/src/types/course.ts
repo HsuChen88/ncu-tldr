@@ -2,11 +2,22 @@
  * 課程相關型別定義
  */
 
+/**
+ * 表單相關型別（從 Zod schema 推導）
+ * 這些型別由 @/schemas 統一管理，確保前後端驗證一致性
+ */
+export type {
+  CourseReviewInput,
+  LoginInput,
+  RegisterInput,
+  WishFormInput,
+} from '@/schemas'
+
 export interface CourseRatings {
   /** 收穫評分 (0-5) */
-  reward: number
+  gain: number
   /** 分數評分 (0-5) */
-  score: number
+  highScore: number
   /** 輕鬆程度評分 (0-5) */
   easiness: number
   /** 教師風格評分 (0-5) */
@@ -41,6 +52,8 @@ export interface CourseSummary {
 
 export interface CourseComment {
   id: number
+  /** 所屬課程 ID（我的評價頁需要） */
+  courseId?: number
   user: string
   /** 留言標題 / 一句話摘要 */
   title: string
@@ -51,42 +64,30 @@ export interface CourseComment {
   likes: number
   /** 倒讚數 */
   dislikes: number
+  /** 目前登入者對此留言的反應 */
+  userReaction?: 'like' | 'dislike' | null
   /** 回覆對象 ID（undefined/null = 根留言） */
   parentId?: number
+  /** 是否為軟刪除內容 */
+  isDeleted?: boolean
+  /** 目前登入者是否可刪除 */
+  canDelete?: boolean
   /** 評分資訊（可選，用於本地即時重算） */
   ratings?: CourseRatings
+  /** 平均每週額外投入時間（小時） */
+  weeklyHours?: number | null
+  /** 上課教科書 */
+  textbook?: string | null
 }
 
 export interface CommentTreeNode {
-  root: CourseComment
-  replies: CourseComment[]
+  comment: CourseComment
+  depth: number
+  rootId: number
+  children: CommentTreeNode[]
 }
 
-export function buildCommentTree(
-  flat: CourseComment[],
-  sortByDate: (a: CourseComment, b: CourseComment) => number,
-  sortByPopular: (a: CourseComment, b: CourseComment) => number,
-  sortMode: 'date' | 'popular',
-): CommentTreeNode[] {
-  const roots = flat.filter(c => c.parentId == null)
-  const byParent = new Map<number, CourseComment[]>()
-  for (const c of flat) {
-    if (c.parentId != null) {
-      const list = byParent.get(c.parentId) ?? []
-      list.push(c)
-      byParent.set(c.parentId, list)
-    }
-  }
-  const cmp = sortMode === 'date' ? sortByDate : sortByPopular
-  roots.sort(cmp)
-  for (const list of byParent.values())
-    list.sort(sortByDate)
-
-  return roots.map(root => ({
-    root,
-    replies: (byParent.get(root.id) ?? []).sort(sortByDate),
-  }))
-}
+export { buildCommentTree, flattenDescendants } from '@/utils/commentTree'
 
 export interface Course {
   /** 課程唯一識別碼 */
@@ -97,8 +98,8 @@ export interface Course {
   teacher: string
   /** 課程標籤 */
   tags: string[]
-  /** 各項評分 */
-  ratings: CourseRatings
+  /** 各項評分（無評價資料時為 undefined） */
+  ratings?: CourseRatings
 
   /** 開課學期 (Optional for mock) */
   semester?: string
@@ -119,14 +120,20 @@ export interface Course {
 }
 
 export interface WishCourse {
-  /** 課程唯一識別碼 */
-  id: number
+  /** 課程唯一識別碼 (courses.id) */
+  courseId: number
   /** 課程名稱 */
-  name: string
-  /** 授課教師 */
-  teacher: string
-  /** 許願人數 */
-  voteCount?: number
+  title: string
+  /** 票數（即有多少人投票） */
+  voteCount: number
+  /** 當前登入者是否已投票 */
+  hasVoted: boolean
+}
+
+/** 單一時段選取 */
+export interface TimeSlot {
+  day: number
+  period: string
 }
 
 /** 排序方向 */
