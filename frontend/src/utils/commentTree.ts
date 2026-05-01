@@ -7,7 +7,7 @@ function buildNode(
   rootId: number,
   sortFn: (a: CourseComment, b: CourseComment) => number,
 ): CommentTreeNode {
-  const children = byParent.get(comment.id) ?? [].toSorted(sortFn).map(c => buildNode(c, byParent, depth + 1, rootId, sortFn))
+  const children = (byParent.get(comment.id) ?? []).toSorted(sortFn).map(c => buildNode(c, byParent, depth + 1, rootId, sortFn))
   return { comment, depth, rootId, children }
 }
 
