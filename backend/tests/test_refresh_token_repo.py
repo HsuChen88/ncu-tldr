@@ -1,12 +1,13 @@
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
+from sqlalchemy.ext.asyncio import AsyncSession
+
 from app.core.security import generate_refresh_token_str, hash_token
 from app.models.refresh_token import RefreshToken
 from app.models.user import User
 from app.repositories.refresh_token_repo import refresh_token_repo
 from app.repositories.user_repo import user_repo
-from sqlalchemy.ext.asyncio import AsyncSession
 
 
 def test_refresh_token_model_has_expected_columns() -> None:
@@ -34,7 +35,7 @@ async def test_user(db: AsyncSession) -> User:
 async def test_create_and_get_by_hash(db: AsyncSession, test_user: User) -> None:
     raw = generate_refresh_token_str()
     token_hash = hash_token(raw)
-    expires = datetime.now(timezone.utc) + timedelta(days=1)
+    expires = datetime.now(UTC) + timedelta(days=1)
 
     created = await refresh_token_repo.create(
         db, user_id=test_user.id, token_hash=token_hash, expires_at=expires
@@ -55,7 +56,7 @@ async def test_get_by_hash_returns_none_for_missing(db: AsyncSession) -> None:
 async def test_revoke(db: AsyncSession, test_user: User) -> None:
     raw = generate_refresh_token_str()
     token_hash = hash_token(raw)
-    expires = datetime.now(timezone.utc) + timedelta(days=1)
+    expires = datetime.now(UTC) + timedelta(days=1)
     token = await refresh_token_repo.create(
         db, user_id=test_user.id, token_hash=token_hash, expires_at=expires
     )
@@ -68,7 +69,7 @@ async def test_revoke(db: AsyncSession, test_user: User) -> None:
 
 
 async def test_revoke_all_for_user(db: AsyncSession, test_user: User) -> None:
-    expires = datetime.now(timezone.utc) + timedelta(days=1)
+    expires = datetime.now(UTC) + timedelta(days=1)
     for _ in range(3):
         raw = generate_refresh_token_str()
         await refresh_token_repo.create(

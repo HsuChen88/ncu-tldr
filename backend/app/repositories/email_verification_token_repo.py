@@ -1,6 +1,6 @@
-import uuid
 import logging
-from datetime import datetime, timedelta, timezone
+import uuid
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -21,7 +21,7 @@ class EmailVerificationTokenRepository:
         record = EmailVerificationToken(
             user_id=user_id,
             token=token,
-            expires_at=datetime.now(timezone.utc) + timedelta(hours=24),
+            expires_at=datetime.now(UTC) + timedelta(hours=24),
         )
         db.add(record)
         await db.flush()
@@ -39,7 +39,7 @@ class EmailVerificationTokenRepository:
         return result.scalar_one_or_none()
 
     async def mark_used(self, db: AsyncSession, record: EmailVerificationToken) -> None:
-        record.used_at = datetime.now(timezone.utc)
+        record.used_at = datetime.now(UTC)
         await db.flush()
         logger.debug("Email verification token marked used user_id=%s", record.user_id)
 

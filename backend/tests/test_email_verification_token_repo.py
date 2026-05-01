@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import pytest_asyncio
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -31,7 +31,7 @@ async def test_create_token(db: AsyncSession, test_user: User) -> None:
     assert record.token == token_str
     assert record.user_id == test_user.id
     assert record.used_at is None
-    assert record.expires_at > datetime.now(timezone.utc)
+    assert record.expires_at > datetime.now(UTC)
 
 
 async def test_get_by_token_found(db: AsyncSession, test_user: User) -> None:

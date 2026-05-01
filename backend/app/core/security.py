@@ -2,7 +2,7 @@ import asyncio
 import hashlib
 import logging
 import secrets
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import bcrypt
 from jose import jwt
@@ -41,7 +41,7 @@ async def async_verify_password(plain: str, hashed: str) -> bool:
 
 
 def create_access_token(sub: str) -> str:
-    expire = datetime.now(timezone.utc) + timedelta(
+    expire = datetime.now(UTC) + timedelta(
         minutes=_ACCESS_TOKEN_EXPIRE_MINUTES
     )
     payload = {"sub": sub, "exp": expire}

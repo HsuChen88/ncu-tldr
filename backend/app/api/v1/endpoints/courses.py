@@ -23,9 +23,10 @@ async def get_pairs(db: AsyncSession = Depends(get_db)):
 async def list_courses(
     q: str | None = Query(default=None),
     sort: str | None = Query(default=None),
-    slots: Annotated[list[str], Query()] = [],
+    slots: Annotated[list[str] | None, Query()] = None,
     db: AsyncSession = Depends(get_db),
 ):
+    slots = slots or []
     logger.debug(
         "List courses endpoint q=%s sort=%s slots_count=%s", q, sort, len(slots)
     )

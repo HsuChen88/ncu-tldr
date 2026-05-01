@@ -1,9 +1,8 @@
 from email import message_from_string
 from unittest.mock import MagicMock, patch
 
-from botocore.exceptions import ClientError
-
 from app.services.email_service import send_verification_email
+from botocore.exceptions import ClientError
 
 
 def test_send_verification_email_success():

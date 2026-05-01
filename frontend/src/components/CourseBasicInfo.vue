@@ -37,8 +37,7 @@ function formatCourseTime(rawTime: string | null | undefined): string {
   if (!dayMap.size)
     return rawTime
 
-  return Array.from(dayMap.entries())
-    .map(([day, periods]) => `${day} ${periods.join(', ')}`)
+  return Array.from(dayMap.entries(), ([day, periods]) => `${day} ${periods.join(', ')}`)
     .join(' / ')
 }
 

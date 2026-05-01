@@ -6,9 +6,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.course import Course
 from app.repositories.course_repo import course_repo
 from app.schemas.course import (
+    CourseOut,
     CoursePairOut,
     CoursePairsResponse,
-    CourseOut,
     RatingsOut,
     SummaryOut,
 )

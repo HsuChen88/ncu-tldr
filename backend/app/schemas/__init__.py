@@ -4,21 +4,25 @@ from app.schemas.auth import (
     RegisterRequest,
     UserOut,
 )
+from app.schemas.comment import CommentCreate
 from app.schemas.course import (
     CourseOut,
     CoursePairOut,
     CoursePairsResponse,
-    RatingsOut as CourseRatingsOut,
-    SummaryOut,
     GradingItem,
+    SummaryOut,
+)
+from app.schemas.course import (
+    RatingsOut as CourseRatingsOut,
 )
 from app.schemas.review import (
-    ReviewCreate,
     CourseCommentOut,
     RatingsIn,
+    ReviewCreate,
+)
+from app.schemas.review import (
     RatingsOut as ReviewRatingsOut,
 )
-from app.schemas.comment import CommentCreate
 from app.schemas.wishlist import WishCourseOut
 
 __all__ = [

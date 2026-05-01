@@ -7,10 +7,7 @@ function buildNode(
   rootId: number,
   sortFn: (a: CourseComment, b: CourseComment) => number,
 ): CommentTreeNode {
-  const children = (byParent.get(comment.id) ?? [])
-    .slice()
-    .sort(sortFn)
-    .map(c => buildNode(c, byParent, depth + 1, rootId, sortFn))
+  const children = byParent.get(comment.id) ?? [].toSorted(sortFn).map(c => buildNode(c, byParent, depth + 1, rootId, sortFn))
   return { comment, depth, rootId, children }
 }
 
@@ -30,9 +27,7 @@ export function buildCommentTree(
     }
   }
   const rootCmp = sortMode === 'date' ? sortByDate : sortByPopular
-  return roots
-    .slice()
-    .sort(rootCmp)
+  return roots.toSorted(rootCmp)
     .map(root => buildNode(root, byParent, 0, root.id, sortByDate))
 }
 

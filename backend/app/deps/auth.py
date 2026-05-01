@@ -21,9 +21,9 @@ async def get_current_user(
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Not authenticated")
     try:
         user_id = UUID(decode_access_token(access_token))
-    except Exception:
+    except Exception as err:
         logger.info("Authentication failed: invalid or expired access token")
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid or expired token")
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid or expired token") from err
     user = await user_repo.get_by_id(db, user_id)
     if user is None:
         logger.warning("Authentication failed: user not found for token subject")

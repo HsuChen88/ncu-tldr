@@ -1,6 +1,6 @@
-import uuid
 import logging
-from datetime import datetime, timezone
+import uuid
+from datetime import UTC, datetime
 
 from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -38,7 +38,7 @@ class RefreshTokenRepository:
         return result.scalars().first()
 
     async def revoke(self, db: AsyncSession, token: RefreshToken) -> None:
-        token.revoked_at = datetime.now(timezone.utc)
+        token.revoked_at = datetime.now(UTC)
         await db.flush()
         logger.info("Refresh token revoked user_id=%s", token.user_id)
 
@@ -46,7 +46,7 @@ class RefreshTokenRepository:
         await db.execute(
             update(RefreshToken)
             .where(RefreshToken.user_id == user_id, RefreshToken.revoked_at.is_(None))
-            .values(revoked_at=datetime.now(timezone.utc))
+            .values(revoked_at=datetime.now(UTC))
         )
         await db.flush()
         logger.warning("All refresh tokens revoked user_id=%s", user_id)
@@ -54,7 +54,7 @@ class RefreshTokenRepository:
     async def delete_expired(self, db: AsyncSession) -> int:
         result = await db.execute(
             delete(RefreshToken).where(
-                RefreshToken.expires_at < datetime.now(timezone.utc)
+                RefreshToken.expires_at < datetime.now(UTC)
             )
         )
         await db.flush()

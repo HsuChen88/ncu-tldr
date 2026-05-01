@@ -1,7 +1,7 @@
-import uuid
 import logging
+import uuid
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from arq import ArqRedis
 from fastapi import HTTPException, status
@@ -61,7 +61,7 @@ class AuthService:
             if remember_me
             else _settings.refresh_token_expire_days
         )
-        expires_at = datetime.now(timezone.utc) + timedelta(days=days)
+        expires_at = datetime.now(UTC) + timedelta(days=days)
         await refresh_token_repo.create(
             db, user_id=user.id, token_hash=token_hash, expires_at=expires_at
         )
@@ -118,7 +118,7 @@ class AuthService:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST, detail="驗證連結已使用過"
             )
-        if datetime.now(timezone.utc) > record.expires_at:
+        if datetime.now(UTC) > record.expires_at:
             logger.warning(
                 "Verify email failed: token expired user_id=%s", record.user_id
             )
@@ -181,7 +181,7 @@ class AuthService:
                 status.HTTP_401_UNAUTHORIZED, "Refresh token reuse detected"
             )
 
-        if datetime.now(timezone.utc) > record.expires_at:
+        if datetime.now(UTC) > record.expires_at:
             logger.warning("Refresh failed: token expired user_id=%s", record.user_id)
             raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Refresh token expired")
 
@@ -194,7 +194,7 @@ class AuthService:
         await refresh_token_repo.revoke(db, record)
 
         # Preserve remember_me semantics: if old token had >1 day expiry, keep it
-        days_remaining = (record.expires_at - datetime.now(timezone.utc)).days
+        days_remaining = (record.expires_at - datetime.now(UTC)).days
         remember_me = days_remaining >= _settings.refresh_token_remember_me_expire_days
 
         logger.info("Refresh succeeded user_id=%s", user.id)

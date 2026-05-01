@@ -1,5 +1,6 @@
 import logging
-from typing import Any, Iterable
+from collections.abc import Iterable
+from typing import Any
 
 _VALID_COURSE_TYPES = frozenset({"REQUIRED", "ELECTIVE"})
 logger = logging.getLogger(__name__)

@@ -1,5 +1,5 @@
-import uuid
 import logging
+import uuid
 
 from sqlalchemy import func, literal, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
