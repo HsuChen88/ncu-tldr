@@ -86,6 +86,7 @@ services:
           target: /app/alembic.ini
 
   redisinsight:
+    image: redis/redisinsight:latest
     container_name: ncu-tldr-dev-redisinsight
     ports:
       - "5540:5540"
