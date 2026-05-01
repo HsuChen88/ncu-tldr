@@ -137,14 +137,14 @@ class CourseRepository:
         logger.debug("Get average ratings course_id=%s", course_id)
         result = await db.execute(
             select(
-                func.avg(Review.gain).label("avg_gain"),
-                func.avg(Review.high_score).label("avg_high_score"),
-                func.avg(Review.easiness).label("avg_easiness"),
-                func.avg(Review.teacher_style).label("avg_teacher_style"),
+                func.coalesce(func.avg(Review.gain), 0.0).label("avg_gain"),
+                func.coalesce(func.avg(Review.high_score), 0.0).label("avg_high_score"),
+                func.coalesce(func.avg(Review.easiness), 0.0).label("avg_easiness"),
+                func.coalesce(func.avg(Review.teacher_style), 0.0).label("avg_teacher_style"),
             ).where(Review.course_id == course_id)
         )
         row = result.first()
-        if row is None or row.avg_gain is None:
+        if row is None:
             return {
                 "gain": 0.0,
                 "high_score": 0.0,
