@@ -1,12 +1,17 @@
 <script setup lang="ts">
 import type { CourseRatings } from '@/types'
+
+import { computed } from 'vue'
 import StarRating from './StarRating.vue'
 
-defineProps<{
+const props = defineProps<{
   ratings: CourseRatings
 }>()
 
-const overallRating = 0
+const overallRating = computed(() => {
+  const { gain, highScore, easiness, teacherStyle } = props.ratings
+  return (gain + highScore + easiness + teacherStyle) / 4
+})
 </script>
 
 <template>
@@ -18,7 +23,7 @@ const overallRating = 0
     <div class="rating-card__headline">
       <span class="rating-card__big-star" aria-hidden="true">★</span>
       <p class="rating-card__score">
-        <span class="rating-card__score-value">{{ overallRating }}</span>
+        <span class="rating-card__score-value">{{ overallRating.toFixed(1) }}</span>
         <span class="rating-card__score-max">/ 5</span>
       </p>
     </div>
