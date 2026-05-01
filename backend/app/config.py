@@ -38,6 +38,13 @@ class Settings(BaseSettings):
     email_from: str = Field(default="NCU-TLDR <noreply@ncutldr.com>")
     verify_base_url: str = Field(default="https://ncutldr.com")
 
+    # Redis / Arq
+    redis_url: str = Field(default="redis://localhost:6379/0")
+    arq_queue_name: str = Field(default="arq:ncu_tldr")
+    arq_max_jobs: int = Field(default=10)
+    arq_job_timeout: int = Field(default=300)
+    arq_keep_result: int = Field(default=3600)
+
 
 @lru_cache(maxsize=1)
 def get_settings() -> Settings:

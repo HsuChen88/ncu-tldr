@@ -1,48 +1,33 @@
-import asyncio
 import logging
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from arq import create_pool
+from arq.connections import RedisSettings
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.v1.router import api_router
 from app.config import get_settings
 from app.core.app_logging import setup_logging
-from app.db.session import async_session
-from app.repositories.refresh_token_repo import refresh_token_repo
 
 settings = get_settings()
 setup_logging(settings)
 logger = logging.getLogger(__name__)
 
-_CLEANUP_INTERVAL_SECONDS = 3600
-
-
-async def _cleanup_expired_tokens() -> None:
-    while True:
-        try:
-            async with async_session() as db, db.begin():
-                await refresh_token_repo.delete_expired(db)
-        except Exception:
-            logger.exception("Failed to clean up expired refresh tokens")
-        await asyncio.sleep(_CLEANUP_INTERVAL_SECONDS)
-
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    task = asyncio.create_task(_cleanup_expired_tokens())
-    logger.info(
-        "Refresh token cleanup task started interval=%ds", _CLEANUP_INTERVAL_SECONDS
+    arq_pool = await create_pool(
+        RedisSettings.from_dsn(settings.redis_url),
+        default_queue_name=settings.arq_queue_name,
     )
+    app.state.arq = arq_pool
+    logger.info("Arq Redis pool connected")
     try:
         yield
     finally:
-        task.cancel()
-        try:
-            await task
-        except asyncio.CancelledError:
-            pass
-        logger.info("Refresh token cleanup task stopped")
+        await arq_pool.close(close_connection_pool=True)
+        logger.info("Arq Redis pool closed")
 
 
 app = FastAPI(title=settings.app_name, version=settings.app_version, lifespan=lifespan)
@@ -63,6 +48,10 @@ logger.info(
 
 
 @app.get("/health")
-async def health() -> dict[str, str]:
-    logger.debug("Health check endpoint called")
-    return {"status": "ok"}
+async def health(request: Request) -> dict:
+    try:
+        await request.app.state.arq.ping()
+        return {"status": "ok", "redis": "ok"}
+    except Exception:
+        logger.warning("Redis health check failed")
+        return {"status": "degraded", "redis": "error"}

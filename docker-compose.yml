@@ -18,6 +18,14 @@ services:
     depends_on:
       - backend
 
+  redis:
+    image: redis:7-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
   backend:
     build:
       context: ./backend/
@@ -27,6 +35,18 @@ services:
       X_SYNC_SECRET_KEY: ${X_SYNC_SECRET_KEY}
     depends_on:
       db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  worker:
+    build:
+      context: ./backend/
+    command: ["arq", "worker.WorkerSettings"]
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
         condition: service_healthy
 
 volumes:

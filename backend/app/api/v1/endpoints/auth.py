@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import get_settings
 from app.core.logging_utils import mask_email
 from app.db.deps import get_db
+from app.deps.arq import ArqDep
 from app.deps.auth import get_current_user
 from app.models.user import User
 from app.schemas.auth import (
@@ -58,9 +59,11 @@ def _clear_auth_cookies(response: Response) -> None:
 
 
 @router.post("/register", response_model=MessageResponse)
-async def register(req: RegisterRequest, db: AsyncSession = Depends(get_db)):
+async def register(
+    req: RegisterRequest, arq: ArqDep, db: AsyncSession = Depends(get_db)
+):
     logger.debug("Register endpoint called email=%s", mask_email(req.email))
-    return await auth_service.register(db, req)
+    return await auth_service.register(db, req, arq)
 
 
 @router.get("/verify-email", response_model=UserOut)
@@ -77,12 +80,12 @@ async def verify_email(
 
 @router.post("/resend-verification", response_model=MessageResponse)
 async def resend_verification(
-    req: ResendVerificationRequest, db: AsyncSession = Depends(get_db)
+    req: ResendVerificationRequest, arq: ArqDep, db: AsyncSession = Depends(get_db)
 ):
     logger.debug(
         "Resend-verification endpoint called email=%s", mask_email(str(req.email))
     )
-    return await auth_service.resend_verification(db, req)
+    return await auth_service.resend_verification(db, req, arq)
 
 
 @router.post("/login", response_model=UserOut)

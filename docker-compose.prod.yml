@@ -18,9 +18,35 @@ services:
     depends_on:
       - backend
 
+  redis:
+    container_name: ncu-tldr-prod-redis
+    image: redis:7-alpine
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
   backend:
     container_name: ncu-tldr-prod-backend
     build:
       dockerfile: Dockerfile
       target: prod
     restart: unless-stopped
+    depends_on:
+      redis:
+        condition: service_healthy
+
+  worker:
+    container_name: ncu-tldr-prod-worker
+    build:
+      dockerfile: Dockerfile
+      target: prod
+    restart: unless-stopped
+    command: ["arq", "worker.WorkerSettings"]
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy

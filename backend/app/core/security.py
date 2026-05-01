@@ -1,3 +1,4 @@
+import asyncio
 import hashlib
 import logging
 import secrets
@@ -29,6 +30,14 @@ def verify_password(plain: str, hashed: str) -> bool:
     except Exception:
         logger.exception("Failed to verify password hash")
         raise
+
+
+async def async_hash_password(plain: str) -> str:
+    return await asyncio.to_thread(hash_password, plain)
+
+
+async def async_verify_password(plain: str, hashed: str) -> bool:
+    return await asyncio.to_thread(verify_password, plain, hashed)
 
 
 def create_access_token(sub: str) -> str:
