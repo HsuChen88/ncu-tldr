@@ -49,5 +49,14 @@ services:
       redis:
         condition: service_healthy
 
+  redisinsight:
+    image: redis/redisinsight:latest
+    depends_on:
+      redis:
+        condition: service_healthy
+    volumes:
+      - ridata:/data
+
 volumes:
   pgdata:
+  ridata:

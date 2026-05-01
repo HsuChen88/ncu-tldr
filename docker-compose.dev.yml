@@ -85,6 +85,11 @@ services:
           path: ./backend/alembic.ini
           target: /app/alembic.ini
 
+  redisinsight:
+    container_name: ncu-tldr-dev-redisinsight
+    ports:
+      - "5540:5540"
+
   worker:
     container_name: ncu-tldr-dev-worker
     build:
