@@ -122,18 +122,77 @@ function onPageSizeChange(event: Event) {
 </script>
 
 <template>
-  <div ref="rootEl" class="cfs">
-    <button
-      type="button"
-      class="cfs__trigger"
-      :aria-expanded="isPopoverOpen"
-      aria-controls="sort-panel"
-      @click="togglePopover"
-    >
-      <span class="cfs__trigger-icon" aria-hidden="true">⠿</span>
-      <span class="cfs__trigger-label">排序</span>
-    </button>
-    <slot />
+  <div class="cfs">
+    <div class="cfs__controls">
+      <div ref="rootEl" class="cfs__sort-control">
+        <button
+          type="button"
+          class="cfs__trigger"
+          :aria-expanded="isPopoverOpen"
+          aria-controls="sort-panel"
+          @click="togglePopover"
+        >
+          <span class="cfs__trigger-icon" aria-hidden="true">⠿</span>
+          <span class="cfs__trigger-label">排序</span>
+        </button>
+        <section
+          v-if="isPopoverOpen"
+          id="sort-panel"
+          class="cfs__popover"
+          role="dialog"
+          aria-label="排序與每頁筆數設定"
+        >
+          <header class="cfs__popover-header">
+            <div class="cfs__popover-title">
+              <span class="cfs__trigger-icon" aria-hidden="true">⠿</span>
+              <span class="cfs__label">排序</span>
+            </div>
+            <button type="button" class="cfs__close-btn" aria-label="關閉排序面板" @click="closePopover">
+              ×
+            </button>
+          </header>
+
+          <div class="cfs__sort-section">
+            <div class="cfs__sort-list">
+              <div
+                v-for="(criterion, index) in props.sortCriteria"
+                :key="criterion.field"
+                class="cfs__sort-item"
+                :class="{
+                  'cfs__sort-item--disabled': !criterion.enabled,
+                  'cfs__sort-item--dragging': dragIndex === index,
+                  'cfs__sort-item--drop-target': dropTargetIndex === index && dragIndex !== index,
+                }"
+                @click="toggleEnabled(index)"
+                @dragover="onDragOver(index, $event)"
+                @dragleave="onDragLeave"
+                @drop="onDrop(index, $event)"
+              >
+                <span
+                  class="cfs__drag-handle"
+                  title="拖曳調整優先順序"
+                  draggable="true"
+                  @click.stop
+                  @dragstart="onDragStart(index, $event)"
+                  @dragend="onDragEnd"
+                >⠿</span>
+                <span class="cfs__priority">{{ index + 1 }}</span>
+                <span class="cfs__field-name">{{ criterion.label }}</span>
+                <button
+                  class="cfs__dir-btn"
+                  :title="criterion.direction === 'desc' ? '降序（高→低）' : '升序（低→高）'"
+                  :disabled="!criterion.enabled"
+                  @click.stop="toggleDirection(index)"
+                >
+                  <span :class="criterion.direction === 'desc' ? 'cfs__arrow-down' : 'cfs__arrow-up'" />
+                </button>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+      <slot />
+    </div>
     <div class="cfs__page-size-section">
       <label class="cfs__label" for="cfsPageSize">每頁</label>
       <select
@@ -149,61 +208,6 @@ function onPageSizeChange(event: Event) {
       <span class="cfs__label">筆</span>
     </div>
 
-    <section
-      v-if="isPopoverOpen"
-      id="sort-panel"
-      class="cfs__popover"
-      role="dialog"
-      aria-label="排序與每頁筆數設定"
-    >
-      <header class="cfs__popover-header">
-        <div class="cfs__popover-title">
-          <span class="cfs__trigger-icon" aria-hidden="true">⠿</span>
-          <span class="cfs__label">排序</span>
-        </div>
-        <button type="button" class="cfs__close-btn" aria-label="關閉排序面板" @click="closePopover">
-          ×
-        </button>
-      </header>
-
-      <div class="cfs__sort-section">
-        <div class="cfs__sort-list">
-          <div
-            v-for="(criterion, index) in props.sortCriteria"
-            :key="criterion.field"
-            class="cfs__sort-item"
-            :class="{
-              'cfs__sort-item--disabled': !criterion.enabled,
-              'cfs__sort-item--dragging': dragIndex === index,
-              'cfs__sort-item--drop-target': dropTargetIndex === index && dragIndex !== index,
-            }"
-            @click="toggleEnabled(index)"
-            @dragover="onDragOver(index, $event)"
-            @dragleave="onDragLeave"
-            @drop="onDrop(index, $event)"
-          >
-            <span
-              class="cfs__drag-handle"
-              title="拖曳調整優先順序"
-              draggable="true"
-              @click.stop
-              @dragstart="onDragStart(index, $event)"
-              @dragend="onDragEnd"
-            >⠿</span>
-            <span class="cfs__priority">{{ index + 1 }}</span>
-            <span class="cfs__field-name">{{ criterion.label }}</span>
-            <button
-              class="cfs__dir-btn"
-              :title="criterion.direction === 'desc' ? '降序（高→低）' : '升序（低→高）'"
-              :disabled="!criterion.enabled"
-              @click.stop="toggleDirection(index)"
-            >
-              <span :class="criterion.direction === 'desc' ? 'cfs__arrow-down' : 'cfs__arrow-up'" />
-            </button>
-          </div>
-        </div>
-      </div>
-    </section>
   </div>
 </template>
 
@@ -213,8 +217,20 @@ function onPageSizeChange(event: Event) {
   margin-bottom: var(--spacing-lg);
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-start;
   gap: var(--spacing-md);
+}
+
+.cfs__controls {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-sm);
+  min-width: 0;
+  flex-shrink: 0;
+}
+
+.cfs__sort-control {
+  position: relative;
 }
 
 .cfs__trigger {
@@ -279,7 +295,8 @@ function onPageSizeChange(event: Event) {
   top: calc(100% + 8px);
   left: 0;
   z-index: 40;
-  min-width: min(92vw, 560px);
+  width: max-content;
+  min-width: 0;
   padding: var(--spacing-sm) var(--spacing-md);
   background: var(--color-surface);
   border-radius: var(--radius-md);
@@ -335,8 +352,9 @@ function onPageSizeChange(event: Event) {
 
 .cfs__sort-list {
   display: flex;
+  flex-direction: column;
+  align-items: stretch;
   gap: 6px;
-  flex-wrap: wrap;
 }
 
 .cfs__sort-item {
@@ -351,6 +369,7 @@ function onPageSizeChange(event: Event) {
   transition: all var(--transition-fast);
   border: 2px solid transparent;
   font-size: var(--font-size-sm);
+  min-height: 34px;
 }
 
 .cfs__sort-item--dragging {
@@ -445,6 +464,10 @@ function onPageSizeChange(event: Event) {
     row-gap: var(--spacing-sm);
   }
 
+  .cfs__controls {
+    flex-wrap: nowrap;
+  }
+
   .cfs__page-size-section {
     margin-left: 0;
     width: 100%;
@@ -452,7 +475,7 @@ function onPageSizeChange(event: Event) {
   }
 
   .cfs__popover {
-    width: min(92vw, 420px);
+    width: max-content;
   }
 }
 </style>
