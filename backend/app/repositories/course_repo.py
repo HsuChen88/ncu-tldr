@@ -131,7 +131,12 @@ class CourseRepository:
 
     async def get_review_count(self, db: AsyncSession, course_id: int) -> int:
         logger.debug("Get review count course_id=%s", course_id)
-        result = await db.execute(select(func.count(Review.id)).where(Review.course_id == course_id))
+        result = await db.execute(
+            select(func.count(Review.id)).where(
+                Review.course_id == course_id,
+                Review.is_deleted == False,  # noqa: E712
+            )
+        )
         return result.scalar_one()
 
     async def get_avg_ratings(self, db: AsyncSession, course_id: int) -> dict:
@@ -142,7 +147,10 @@ class CourseRepository:
                 func.coalesce(func.avg(Review.high_score), 0.0).label("avg_high_score"),
                 func.coalesce(func.avg(Review.easiness), 0.0).label("avg_easiness"),
                 func.coalesce(func.avg(Review.teacher_style), 0.0).label("avg_teacher_style"),
-            ).where(Review.course_id == course_id)
+            ).where(
+                Review.course_id == course_id,
+                Review.is_deleted == False,  # noqa: E712
+            )
         )
         row = result.first()
         if row is None:
