@@ -86,7 +86,7 @@ def _to_course_out(
     course, avg_gain, avg_high_score, avg_easiness, avg_teacher_style, review_count = row
 
     summary = None
-    if include_summary:
+    if include_summary and int(review_count or 0) > 0:
         summary = SummaryOut(
             overview="",
             target_audience="",
