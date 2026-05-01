@@ -1,5 +1,10 @@
 import type { CommentTreeNode, CourseComment } from '@/types'
 
+function countDescendants(id: number, byParent: Map<number, CourseComment[]>): number {
+  const children = byParent.get(id) ?? []
+  return children.reduce((sum, c) => sum + 1 + countDescendants(c.id, byParent), 0)
+}
+
 function buildNode(
   comment: CourseComment,
   byParent: Map<number, CourseComment[]>,
@@ -13,9 +18,8 @@ function buildNode(
 
 export function buildCommentTree(
   flat: CourseComment[],
-  sortByDate: (a: CourseComment, b: CourseComment) => number,
-  sortByPopular: (a: CourseComment, b: CourseComment) => number,
-  sortMode: 'date' | 'popular',
+  rootSortFn: (a: CourseComment, b: CourseComment, replyCount: Map<number, number>) => number,
+  childSortFn: (a: CourseComment, b: CourseComment) => number,
 ): CommentTreeNode[] {
   const roots = flat.filter(c => c.parentId == null)
   const byParent = new Map<number, CourseComment[]>()
@@ -26,9 +30,11 @@ export function buildCommentTree(
       byParent.set(c.parentId, list)
     }
   }
-  const rootCmp = sortMode === 'date' ? sortByDate : sortByPopular
-  return roots.toSorted(rootCmp)
-    .map(root => buildNode(root, byParent, 0, root.id, sortByDate))
+  const replyCount = new Map<number, number>()
+  for (const root of roots)
+    replyCount.set(root.id, countDescendants(root.id, byParent))
+  return roots.toSorted((a, b) => rootSortFn(a, b, replyCount))
+    .map(root => buildNode(root, byParent, 0, root.id, childSortFn))
 }
 
 export function flattenDescendants(node: CommentTreeNode): CommentTreeNode[] {

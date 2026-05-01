@@ -21,8 +21,8 @@ interface RenderGroup {
   descendants: CommentTreeNode[]
 }
 
-type SortMode = 'date' | 'popular'
-const sortMode = ref<SortMode>('date')
+type SortMode = 'newest' | 'oldest' | 'popular'
+const sortMode = ref<SortMode>('popular')
 const newComment = ref('')
 const replyingToId = ref<number | null>(null)
 const replyingToRootId = ref<number | null>(null)
@@ -101,15 +101,27 @@ function isExpanded(rootId: number): boolean {
   return expandedRoots.value.has(rootId)
 }
 
-function sortByDate(a: CourseComment, b: CourseComment) {
+function sortByNewest(a: CourseComment, b: CourseComment) {
   return b.date.localeCompare(a.date)
 }
-function sortByPopular(a: CourseComment, b: CourseComment) {
-  return (b.likes - b.dislikes) - (a.likes - a.dislikes)
+function sortByOldest(a: CourseComment, b: CourseComment) {
+  return a.date.localeCompare(b.date)
+}
+function sortByPopular(a: CourseComment, b: CourseComment, replyCount: Map<number, number>) {
+  const net = (b.likes - b.dislikes) - (a.likes - a.dislikes)
+  if (net !== 0)
+    return net
+  return (replyCount.get(b.id) ?? 0) - (replyCount.get(a.id) ?? 0)
+}
+
+const rootSortFns: Record<SortMode, (a: CourseComment, b: CourseComment, replyCount: Map<number, number>) => number> = {
+  newest: sortByNewest,
+  oldest: sortByOldest,
+  popular: sortByPopular,
 }
 
 const renderGroups = computed<RenderGroup[]>(() =>
-  buildCommentTree([...props.comments], sortByDate, sortByPopular, sortMode.value)
+  buildCommentTree([...props.comments], rootSortFns[sortMode.value], sortByOldest)
     .map(root => ({ root, descendants: flattenDescendants(root) })),
 )
 
@@ -188,18 +200,26 @@ function formatDate(isoString: string): string {
         <button
           type="button"
           class="comments__sort-btn"
-          :class="{ 'comments__sort-btn--active': sortMode === 'date' }"
-          @click="sortMode = 'date'"
+          :class="{ 'comments__sort-btn--active': sortMode === 'popular' }"
+          @click="sortMode = 'popular'"
         >
-          日期
+          熱門
         </button>
         <button
           type="button"
           class="comments__sort-btn"
-          :class="{ 'comments__sort-btn--active': sortMode === 'popular' }"
-          @click="sortMode = 'popular'"
+          :class="{ 'comments__sort-btn--active': sortMode === 'newest' }"
+          @click="sortMode = 'newest'"
         >
-          熱門度
+          最新
+        </button>
+        <button
+          type="button"
+          class="comments__sort-btn"
+          :class="{ 'comments__sort-btn--active': sortMode === 'oldest' }"
+          @click="sortMode = 'oldest'"
+        >
+          最舊
         </button>
       </div>
     </header>
