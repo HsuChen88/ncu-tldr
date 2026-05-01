@@ -54,6 +54,7 @@ class DatabaseSearchProvider:
         stmt = select(Course.id).where(
             or_(
                 Course.title.ilike(pattern),
+                Course.class_no.ilike(pattern),
                 teacher_exists,
                 dept_exists,
                 college_exists,

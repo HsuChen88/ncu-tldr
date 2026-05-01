@@ -37,26 +37,16 @@ export const useCourseStore = defineStore('course', () => {
   const isLoading = ref(false)
 
   const filteredCourses = computed(() => {
-    const keyword = searchQuery.value.trim().toLowerCase()
-    const list = keyword
-      ? courses.value.filter(course =>
-          course.name.toLowerCase().includes(keyword)
-          || course.teacher.toLowerCase().includes(keyword)
-          || course.tags.some(tag => tag.toLowerCase().includes(keyword)),
-        )
-      : [...courses.value]
-
+    const list = [...courses.value]
     const activeCriteria = sortCriteria.value.filter(row => row.enabled)
-    if (activeCriteria.length === 0) {
+    if (activeCriteria.length === 0)
       return list.sort((a, b) => a.id - b.id)
-    }
     return list.sort((a, b) => {
       for (const criterion of activeCriteria) {
         const valA = getSortValue(a, criterion.field)
         const valB = getSortValue(b, criterion.field)
-        if (valA !== valB) {
+        if (valA !== valB)
           return criterion.direction === 'desc' ? valB - valA : valA - valB
-        }
       }
       return 0
     })

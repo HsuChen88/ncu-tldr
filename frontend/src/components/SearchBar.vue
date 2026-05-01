@@ -1,18 +1,18 @@
 <script setup lang="ts">
-// SearchBar 元件 - 膠囊型搜尋欄
 import { ref } from 'vue'
+
+const props = defineProps<{
+  initialQuery?: string
+}>()
 
 const emit = defineEmits<{
   search: [query: string]
 }>()
-const searchQuery = ref('')
+const searchQuery = ref(props.initialQuery ?? '')
 const isFocused = ref(false)
 
 function handleSearch() {
-  const query = searchQuery.value.trim()
-  if (query) {
-    emit('search', query)
-  }
+  emit('search', searchQuery.value.trim())
 }
 
 function handleClear() {

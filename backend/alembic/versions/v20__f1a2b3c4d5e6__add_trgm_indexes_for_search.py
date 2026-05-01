@@ -53,11 +53,20 @@ def upgrade() -> None:
             postgresql_ops={"name": "gin_trgm_ops"},
             postgresql_concurrently=True,
         )
+        op.create_index(
+            "idx_courses_class_no_trgm",
+            "courses",
+            ["class_no"],
+            postgresql_using="gin",
+            postgresql_ops={"class_no": "gin_trgm_ops"},
+            postgresql_concurrently=True,
+        )
 
 
 def downgrade() -> None:
     """Downgrade schema."""
     with op.get_context().autocommit_block():
+        op.drop_index("idx_courses_class_no_trgm", table_name="courses", postgresql_concurrently=True)
         op.drop_index("idx_colleges_name_trgm", table_name="colleges", postgresql_concurrently=True)
         op.drop_index("idx_departments_name_trgm", table_name="departments", postgresql_concurrently=True)
         op.drop_index("idx_teachers_name_trgm", table_name="teachers", postgresql_concurrently=True)

@@ -55,6 +55,7 @@ watch([sortCriteria, pageSize], () => {
 
 watch(() => courseStore.searchQuery, () => {
   currentPage.value = 1
+  courseStore.fetchCourses()
 })
 
 onMounted(async () => {
@@ -92,7 +93,7 @@ function handleWishCourseSelect(course: WishCourse) {
     <div class="main__content">
       <!-- 搜尋欄 -->
       <div class="main__search">
-        <SearchBar @search="handleSearch" />
+        <SearchBar :initial-query="courseStore.searchQuery" @search="handleSearch" />
         <TimeSlotButton :has-active="hasActiveSlots" @open="showSlotPanel = true" />
       </div>
       <TimeSlotPanel
