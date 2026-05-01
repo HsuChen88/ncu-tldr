@@ -25,6 +25,7 @@ class CourseRepository:
                 func.avg(Review.teacher_style).label("avg_teacher_style"),
                 func.count(Review.id).label("review_count"),
             )
+            .where(Review.is_deleted == False)  # noqa: E712
             .group_by(Review.course_id)
             .subquery()
         )
