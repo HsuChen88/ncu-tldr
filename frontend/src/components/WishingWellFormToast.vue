@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { useFocusTrap } from '@vueuse/integrations/useFocusTrap'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { ApiError } from '@/api/client'
 import wishingAnimation from '@/assets/wishing_animation_3s.mp4'
 import ErrorToast from '@/components/ErrorToast.vue'
+import InfoDialog from '@/components/InfoDialog.vue'
 import { useFormValidation } from '@/composables/useFormValidation'
 import { wishFormSchema } from '@/schemas'
 import { useCoursePairsStore } from '@/stores/useCoursePairsStore'
@@ -24,6 +26,7 @@ const { form, errors, validateAll, touchField, getFieldError } = useFormValidati
 
 const submissionState = ref<SubmissionState>('idle')
 const showErrorToast = ref(false)
+const showDuplicateDialog = ref(false)
 const showCourseDropdown = ref(false)
 const showTeacherDropdown = ref(false)
 const dialogRef = ref<HTMLElement | null>(null)
@@ -130,15 +133,28 @@ async function handleSubmit() {
     await wishStore.voteForCourseById(courseId)
     submissionState.value = 'success'
   }
-  catch {
+  catch (error) {
     submissionState.value = 'idle'
-    showErrorToast.value = true
+    if (error instanceof ApiError && error.status === 409) {
+      showDuplicateDialog.value = true
+    }
+    else {
+      showErrorToast.value = true
+    }
   }
 }
 </script>
 
 <template>
   <ErrorToast :visible="showErrorToast" @close="closeErrorToast" />
+  <InfoDialog
+    :visible="showDuplicateDialog"
+    icon="✨"
+    title="已經許願過這門課囉～"
+    body="你已經許過願了，耐心等待課程女神的眷顧吧！"
+    button-label="好的，我知道了"
+    @close="showDuplicateDialog = false"
+  />
   <Teleport to="body">
     <Transition name="wish-fade">
       <div v-if="true" class="wish-overlay" @click="handleOverlayClick">
