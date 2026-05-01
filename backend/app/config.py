@@ -40,7 +40,7 @@ class Settings(BaseSettings):
 
     # Redis / Arq
     redis_url: str = Field(default="redis://localhost:6379/0")
-    arq_queue_name: str = Field(default="arq:ncu_tldr")
+    arq_queue_name: str = Field(default="background_queue")
     arq_max_jobs: int = Field(default=10)
     arq_job_timeout: int = Field(default=300)
     arq_keep_result: int = Field(default=3600)

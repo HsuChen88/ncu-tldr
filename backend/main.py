@@ -26,7 +26,7 @@ async def lifespan(app: FastAPI):
     try:
         yield
     finally:
-        await arq_pool.close(close_connection_pool=True)
+        await arq_pool.aclose()
         logger.info("Arq Redis pool closed")
 
 

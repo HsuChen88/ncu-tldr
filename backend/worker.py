@@ -14,6 +14,8 @@ settings = get_settings()
 setup_logging(settings)
 logger = logging.getLogger(__name__)
 
+ARQ_RESULT_KEY_PREFIX = b"arq:job_result:"
+
 
 async def startup(ctx: dict) -> None:
     logger.info("Arq worker starting up")
@@ -40,6 +42,7 @@ class WorkerSettings:
     ]
     redis_settings = RedisSettings.from_dsn(settings.redis_url)
     queue_name = settings.arq_queue_name
+    result_key_prefix = ARQ_RESULT_KEY_PREFIX
     max_jobs = settings.arq_max_jobs
     job_timeout = settings.arq_job_timeout
     keep_result = settings.arq_keep_result
