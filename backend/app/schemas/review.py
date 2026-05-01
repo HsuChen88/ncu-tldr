@@ -40,9 +40,7 @@ class CourseCommentOut(BaseModel):
     parent_id: int | None = Field(alias="parentId", default=None)
     is_deleted: bool = Field(alias="isDeleted", default=False)
     can_delete: bool = Field(alias="canDelete", default=False)
-    user_reaction: Literal["like", "dislike"] | None = Field(
-        alias="userReaction", default=None
-    )
+    user_reaction: Literal["like", "dislike"] | None = Field(alias="userReaction", default=None)
     ratings: RatingsOut | None = None
     semester: str | None = None
     weekly_hours: int | None = Field(alias="weeklyHours", default=None)

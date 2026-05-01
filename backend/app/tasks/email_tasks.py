@@ -18,9 +18,7 @@ async def send_verification_email_task(ctx: dict, to_email: str, token: str) -> 
     settings = get_settings()
     verify_url = f"{settings.verify_base_url}/verify-email?token={token}"
     attempt = ctx.get("job_try", 1)
-    logger.debug(
-        "send_verification_email_task attempt=%d to=%s", attempt, mask_email(to_email)
-    )
+    logger.debug("send_verification_email_task attempt=%d to=%s", attempt, mask_email(to_email))
 
     name, address = parseaddr(settings.email_from)
     from_formatted = formataddr((name, address))
@@ -32,9 +30,7 @@ async def send_verification_email_task(ctx: dict, to_email: str, token: str) -> 
     msg["Cc"] = _CC_ADDRESS
 
     html_body = (
-        f"<p>請點擊以下連結完成 NCU-TLDR 信箱驗證：</p>"
-        f'<p><a href="{verify_url}">{verify_url}</a></p>'
-        f"<p>此連結將於 24 小時後失效。</p>"
+        f'<p>請點擊以下連結完成 NCU-TLDR 信箱驗證：</p><p><a href="{verify_url}">{verify_url}</a></p><p>此連結將於 24 小時後失效。</p>'
     )
     msg.attach(MIMEText(html_body, "html", "utf-8"))
 

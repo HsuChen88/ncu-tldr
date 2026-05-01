@@ -20,17 +20,8 @@ def _comment_to_out(
     user_reaction: str | None = None,
 ) -> CourseCommentOut:
     is_deleted = comment.is_deleted
-    user_name = (
-        "Anonymous"
-        if is_deleted
-        else (comment.user.display_name if comment.user else "Anonymous")
-    )
-    can_delete = (
-        not is_deleted
-        and current_user_id is not None
-        and comment.user_id is not None
-        and str(comment.user_id) == current_user_id
-    )
+    user_name = "Anonymous" if is_deleted else (comment.user.display_name if comment.user else "Anonymous")
+    can_delete = not is_deleted and current_user_id is not None and comment.user_id is not None and str(comment.user_id) == current_user_id
     return CourseCommentOut(
         id=comment.id,
         user=user_name,
@@ -66,10 +57,7 @@ class CommentService:
                 comment_ids=[c.id for c in comments],
             )
 
-        return [
-            _comment_to_out(c, current_user_id, user_reactions.get(c.id))
-            for c in comments
-        ]
+        return [_comment_to_out(c, current_user_id, user_reactions.get(c.id)) for c in comments]
 
     async def create_comment(
         self,
@@ -78,9 +66,7 @@ class CommentService:
         user: User,
         data: CommentCreate,
     ) -> CourseCommentOut:
-        logger.info(
-            "Create comment service course_id=%s user_id=%s", course_id, user.id
-        )
+        logger.info("Create comment service course_id=%s user_id=%s", course_id, user.id)
         if data.parent_id is not None:
             parent = await comment_repo.get_active_by_id(
                 db,
@@ -105,9 +91,7 @@ class CommentService:
             parent_id=data.parent_id,
             content=data.content,
         )
-        logger.info(
-            "Create comment succeeded comment_id=%s user_id=%s", comment.id, user.id
-        )
+        logger.info("Create comment succeeded comment_id=%s user_id=%s", comment.id, user.id)
         return _comment_to_out(comment, str(user.id))
 
     async def react_to_comment(
@@ -123,13 +107,9 @@ class CommentService:
             user_id,
             reaction,
         )
-        result = await comment_repo.react(
-            db, comment_id=comment_id, user_id=user_id, reaction=reaction
-        )
+        result = await comment_repo.react(db, comment_id=comment_id, user_id=user_id, reaction=reaction)
         if result is None:
-            logger.warning(
-                "React to comment failed: comment not found comment_id=%s", comment_id
-            )
+            logger.warning("React to comment failed: comment not found comment_id=%s", comment_id)
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail=f"Comment {comment_id} not found",

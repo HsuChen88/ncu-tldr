@@ -21,9 +21,7 @@ async def _register_and_verify(client: AsyncClient) -> None:
         return True
 
     email = _student_email()
-    with patch(
-        "app.services.auth_service.send_verification_email", side_effect=capture
-    ):
+    with patch("app.services.auth_service.send_verification_email", side_effect=capture):
         resp = await client.post(
             "/api/v1/auth/register",
             json={
@@ -34,9 +32,7 @@ async def _register_and_verify(client: AsyncClient) -> None:
         )
     assert resp.status_code == 200
 
-    verify_resp = await client.get(
-        "/api/v1/auth/verify-email", params={"token": captured["token"]}
-    )
+    verify_resp = await client.get("/api/v1/auth/verify-email", params={"token": captured["token"]})
     assert verify_resp.status_code == 200
     # Cookies are now set on the client automatically — no token returned
 

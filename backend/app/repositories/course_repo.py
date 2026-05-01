@@ -52,29 +52,17 @@ class CourseRepository:
         stmt = (
             select(
                 Course,
-                func.coalesce(cast(ratings_sq.c.avg_gain, Float), 0.0).label(
-                    "avg_gain"
-                ),
-                func.coalesce(cast(ratings_sq.c.avg_high_score, Float), 0.0).label(
-                    "avg_high_score"
-                ),
-                func.coalesce(cast(ratings_sq.c.avg_easiness, Float), 0.0).label(
-                    "avg_easiness"
-                ),
-                func.coalesce(cast(ratings_sq.c.avg_teacher_style, Float), 0.0).label(
-                    "avg_teacher_style"
-                ),
+                func.coalesce(cast(ratings_sq.c.avg_gain, Float), 0.0).label("avg_gain"),
+                func.coalesce(cast(ratings_sq.c.avg_high_score, Float), 0.0).label("avg_high_score"),
+                func.coalesce(cast(ratings_sq.c.avg_easiness, Float), 0.0).label("avg_easiness"),
+                func.coalesce(cast(ratings_sq.c.avg_teacher_style, Float), 0.0).label("avg_teacher_style"),
                 func.coalesce(ratings_sq.c.review_count, 0).label("review_count"),
             )
             .outerjoin(ratings_sq, ratings_sq.c.course_id == Course.id)
             .options(
-                selectinload(Course.course_teachers).selectinload(
-                    CourseTeacher.teacher
-                ),
+                selectinload(Course.course_teachers).selectinload(CourseTeacher.teacher),
                 selectinload(Course.course_times),
-                selectinload(Course.course_departments).selectinload(
-                    CourseDepartment.department
-                ),
+                selectinload(Course.course_departments).selectinload(CourseDepartment.department),
             )
         )
 
@@ -92,10 +80,7 @@ class CourseRepository:
             )
 
         if slots:
-            slot_conditions = [
-                (CourseTime.day == day) & (CourseTime.period == period)
-                for day, period in slots
-            ]
+            slot_conditions = [(CourseTime.day == day) & (CourseTime.period == period) for day, period in slots]
             exists_subq = exists(
                 select(CourseTime.id).where(
                     CourseTime.course_id == Course.id,
@@ -128,13 +113,9 @@ class CourseRepository:
             select(Course)
             .where(Course.id == course_id)
             .options(
-                selectinload(Course.course_teachers).selectinload(
-                    CourseTeacher.teacher
-                ),
+                selectinload(Course.course_teachers).selectinload(CourseTeacher.teacher),
                 selectinload(Course.course_times),
-                selectinload(Course.course_departments).selectinload(
-                    CourseDepartment.department
-                ),
+                selectinload(Course.course_departments).selectinload(CourseDepartment.department),
             )
         )
         return result.scalars().first()
@@ -156,9 +137,7 @@ class CourseRepository:
 
     async def get_review_count(self, db: AsyncSession, course_id: int) -> int:
         logger.debug("Get review count course_id=%s", course_id)
-        result = await db.execute(
-            select(func.count(Review.id)).where(Review.course_id == course_id)
-        )
+        result = await db.execute(select(func.count(Review.id)).where(Review.course_id == course_id))
         return result.scalar_one()
 
     async def get_avg_ratings(self, db: AsyncSession, course_id: int) -> dict:

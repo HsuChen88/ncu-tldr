@@ -32,15 +32,11 @@ async def create_comment(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    logger.debug(
-        "Create comment endpoint course_id=%s user_id=%s", course_id, current_user.id
-    )
+    logger.debug("Create comment endpoint course_id=%s user_id=%s", course_id, current_user.id)
     return await comment_service.create_comment(db, course_id, current_user, data)
 
 
-@router.post(
-    "/{course_id}/comments/{comment_id}/react", response_model=ReactionResponse
-)
+@router.post("/{course_id}/comments/{comment_id}/react", response_model=ReactionResponse)
 async def react_to_comment(
     course_id: int,
     comment_id: int,
@@ -54,9 +50,7 @@ async def react_to_comment(
         comment_id,
         current_user.id,
     )
-    return await comment_service.react_to_comment(
-        db, comment_id, current_user.id, data.reaction
-    )
+    return await comment_service.react_to_comment(db, comment_id, current_user.id, data.reaction)
 
 
 @router.delete(

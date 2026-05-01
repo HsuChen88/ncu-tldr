@@ -29,9 +29,7 @@ async def vote_for_course(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    logger.debug(
-        "Vote wishlist endpoint course_id=%s user_id=%s", course_id, current_user.id
-    )
+    logger.debug("Vote wishlist endpoint course_id=%s user_id=%s", course_id, current_user.id)
     await wishlist_service.add_vote(db, course_id=course_id, user_id=current_user.id)
     return Response(status_code=204)
 
@@ -42,8 +40,6 @@ async def unvote_course(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    logger.debug(
-        "Unvote wishlist endpoint course_id=%s user_id=%s", course_id, current_user.id
-    )
+    logger.debug("Unvote wishlist endpoint course_id=%s user_id=%s", course_id, current_user.id)
     await wishlist_service.remove_vote(db, course_id=course_id, user_id=current_user.id)
     return Response(status_code=204)

@@ -15,18 +15,13 @@ logger = logging.getLogger(__name__)
 
 
 def _build_ratings(review: Review) -> RatingsOut | None:
-    if not any(
-        v is not None
-        for v in [review.gain, review.high_score, review.easiness, review.teacher_style]
-    ):
+    if not any(v is not None for v in [review.gain, review.high_score, review.easiness, review.teacher_style]):
         return None
     return RatingsOut(
         gain=float(review.gain) if review.gain is not None else None,
         high_score=float(review.high_score) if review.high_score is not None else None,
         easiness=float(review.easiness) if review.easiness is not None else None,
-        teacher_style=float(review.teacher_style)
-        if review.teacher_style is not None
-        else None,
+        teacher_style=float(review.teacher_style) if review.teacher_style is not None else None,
     )
 
 
@@ -37,10 +32,7 @@ def _review_to_out(
 ) -> CourseCommentOut:
     user_name = review.user.display_name if review.user else "Unknown"
     can_delete = (
-        not review.is_deleted
-        and current_user_id is not None
-        and review.user_id is not None
-        and str(review.user_id) == current_user_id
+        not review.is_deleted and current_user_id is not None and review.user_id is not None and str(review.user_id) == current_user_id
     )
     return CourseCommentOut(
         id=review.id,
@@ -80,10 +72,7 @@ class ReviewService:
                 review_ids=[r.id for r in reviews],
             )
 
-        return [
-            _review_to_out(r, current_user_id, user_reactions.get(r.id))
-            for r in reviews
-        ]
+        return [_review_to_out(r, current_user_id, user_reactions.get(r.id)) for r in reviews]
 
     async def create_review(
         self,
@@ -95,9 +84,7 @@ class ReviewService:
         logger.info("Create review service course_id=%s user_id=%s", course_id, user.id)
         course = await course_repo.get_by_id(db, course_id)
         if course is None:
-            logger.warning(
-                "Create review failed: course not found course_id=%s", course_id
-            )
+            logger.warning("Create review failed: course not found course_id=%s", course_id)
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail=f"Course {course_id} not found",
@@ -117,9 +104,7 @@ class ReviewService:
             weekly_hours=data.weekly_hours,
             textbook=data.textbook,
         )
-        logger.info(
-            "Create review succeeded review_id=%s user_id=%s", review.id, user.id
-        )
+        logger.info("Create review succeeded review_id=%s user_id=%s", review.id, user.id)
         return _review_to_out(review, str(user.id))
 
     async def list_my_reviews(self, db: AsyncSession, user: User) -> list[MyReviewOut]:
@@ -160,13 +145,9 @@ class ReviewService:
             user_id,
             reaction,
         )
-        result = await review_repo.react(
-            db, review_id=review_id, user_id=user_id, reaction=reaction
-        )
+        result = await review_repo.react(db, review_id=review_id, user_id=user_id, reaction=reaction)
         if result is None:
-            logger.warning(
-                "React to review failed: review not found review_id=%s", review_id
-            )
+            logger.warning("React to review failed: review not found review_id=%s", review_id)
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail=f"Review {review_id} not found",
@@ -209,9 +190,7 @@ class ReviewService:
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail=f"Review {review_id} not found",
             )
-        logger.info(
-            "Soft delete review succeeded review_id=%s user_id=%s", review_id, user.id
-        )
+        logger.info("Soft delete review succeeded review_id=%s user_id=%s", review_id, user.id)
 
 
 review_service = ReviewService()

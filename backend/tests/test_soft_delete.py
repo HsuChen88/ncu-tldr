@@ -14,9 +14,7 @@ async def _register_and_verify(client: AsyncClient, student_id: str) -> None:
         captured["token"] = token
         return True
 
-    with patch(
-        "app.services.auth_service.send_verification_email", side_effect=capture
-    ):
+    with patch("app.services.auth_service.send_verification_email", side_effect=capture):
         await client.post(
             "/api/v1/auth/register",
             json={
@@ -33,9 +31,7 @@ async def _register_and_verify(client: AsyncClient, student_id: str) -> None:
     )
 
 
-async def _create_course(
-    db: AsyncSession, *, title: str, external_id: int, class_no: str
-) -> int:
+async def _create_course(db: AsyncSession, *, title: str, external_id: int, class_no: str) -> int:
     course = Course(
         external_id=external_id,
         class_no=class_no,
@@ -50,9 +46,7 @@ async def _create_course(
 
 
 @pytest.mark.asyncio
-async def test_soft_delete_review_hides_from_list(
-    client: AsyncClient, db: AsyncSession
-) -> None:
+async def test_soft_delete_review_hides_from_list(client: AsyncClient, db: AsyncSession) -> None:
     await _register_and_verify(client, "100000201")
     course_id = await _create_course(
         db,
@@ -89,9 +83,7 @@ async def test_soft_delete_review_hides_from_list(
 
 
 @pytest.mark.asyncio
-async def test_soft_delete_comment_keeps_placeholder(
-    client: AsyncClient, db: AsyncSession
-) -> None:
+async def test_soft_delete_comment_keeps_placeholder(client: AsyncClient, db: AsyncSession) -> None:
     await _register_and_verify(client, "100000202")
     course_id = await _create_course(
         db,

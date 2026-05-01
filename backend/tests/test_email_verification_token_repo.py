@@ -25,9 +25,7 @@ async def test_user(db: AsyncSession) -> User:
 
 async def test_create_token(db: AsyncSession, test_user: User) -> None:
     token_str = str(uuid.uuid4())
-    record = await email_verification_token_repo.create(
-        db, user_id=test_user.id, token=token_str
-    )
+    record = await email_verification_token_repo.create(db, user_id=test_user.id, token=token_str)
     assert record.token == token_str
     assert record.user_id == test_user.id
     assert record.used_at is None
@@ -36,9 +34,7 @@ async def test_create_token(db: AsyncSession, test_user: User) -> None:
 
 async def test_get_by_token_found(db: AsyncSession, test_user: User) -> None:
     token_str = str(uuid.uuid4())
-    await email_verification_token_repo.create(
-        db, user_id=test_user.id, token=token_str
-    )
+    await email_verification_token_repo.create(db, user_id=test_user.id, token=token_str)
     result = await email_verification_token_repo.get_by_token(db, token_str)
     assert result is not None
     assert result.token == token_str
@@ -51,8 +47,6 @@ async def test_get_by_token_not_found(db: AsyncSession) -> None:
 
 async def test_mark_used(db: AsyncSession, test_user: User) -> None:
     token_str = str(uuid.uuid4())
-    record = await email_verification_token_repo.create(
-        db, user_id=test_user.id, token=token_str
-    )
+    record = await email_verification_token_repo.create(db, user_id=test_user.id, token=token_str)
     await email_verification_token_repo.mark_used(db, record)
     assert record.used_at is not None

@@ -53,9 +53,7 @@ async def test_create_review_authenticated(client: AsyncClient) -> None:
         captured["token"] = token
         return True
 
-    with patch(
-        "app.services.auth_service.send_verification_email", side_effect=capture
-    ):
+    with patch("app.services.auth_service.send_verification_email", side_effect=capture):
         await client.post(
             "/api/v1/auth/register",
             json={
@@ -78,6 +76,4 @@ async def test_create_review_authenticated(client: AsyncClient) -> None:
         },
     )
     # Auth should pass (no 401/403). May get 404/422/500 if course doesn't exist.
-    assert resp.status_code not in (401, 403), (
-        f"Expected auth to pass, got {resp.status_code}: {resp.text}"
-    )
+    assert resp.status_code not in (401, 403), f"Expected auth to pass, got {resp.status_code}: {resp.text}"

@@ -82,9 +82,7 @@ def _to_course_out(
     row: tuple,
     include_summary: bool = False,
 ) -> CourseOut:
-    course, avg_gain, avg_high_score, avg_easiness, avg_teacher_style, review_count = (
-        row
-    )
+    course, avg_gain, avg_high_score, avg_easiness, avg_teacher_style, review_count = row
 
     summary = None
     if include_summary:
@@ -136,9 +134,7 @@ class CourseService:
         )
         sort_field, sort_dir = _parse_sort(sort)
         parsed_slots = _parse_slots(slots) if slots else []
-        rows = await course_repo.list_courses(
-            db, q=q, sort_field=sort_field, sort_dir=sort_dir, slots=parsed_slots
-        )
+        rows = await course_repo.list_courses(db, q=q, sort_field=sort_field, sort_dir=sort_dir, slots=parsed_slots)
         return [_to_course_out(row) for row in rows]
 
     async def get_course(self, db: AsyncSession, course_id: int) -> CourseOut:
@@ -163,14 +159,7 @@ class CourseService:
     async def get_pairs(self, db: AsyncSession) -> CoursePairsResponse:
         logger.debug("Get course pairs service")
         pairs = await course_repo.get_pairs(db)
-        return CoursePairsResponse(
-            pairs=[
-                CoursePairOut(
-                    course_name=row.title, teacher=row.name, course_id=row.course_id
-                )
-                for row in pairs
-            ]
-        )
+        return CoursePairsResponse(pairs=[CoursePairOut(course_name=row.title, teacher=row.name, course_id=row.course_id) for row in pairs])
 
 
 course_service = CourseService()

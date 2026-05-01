@@ -27,10 +27,7 @@ class CommentRepository:
     async def list_by_course(self, db: AsyncSession, course_id: int) -> list[Comment]:
         logger.debug("List comments by course course_id=%s", course_id)
         result = await db.execute(
-            select(Comment)
-            .where(Comment.course_id == course_id)
-            .options(selectinload(Comment.user))
-            .order_by(Comment.created_at.asc())
+            select(Comment).where(Comment.course_id == course_id).options(selectinload(Comment.user)).order_by(Comment.created_at.asc())
         )
         return list(result.scalars().all())
 
@@ -113,11 +110,7 @@ class CommentRepository:
                 existing.reaction = reaction_int
                 user_reaction = reaction
         else:
-            db.add(
-                CommentReaction(
-                    user_id=user_id, comment_id=comment_id, reaction=reaction_int
-                )
-            )
+            db.add(CommentReaction(user_id=user_id, comment_id=comment_id, reaction=reaction_int))
             if reaction_int == _LIKE:
                 comment.likes += 1
             else:
@@ -158,9 +151,7 @@ class CommentRepository:
         course_id: int,
         comment_id: int,
     ) -> Comment | None:
-        logger.debug(
-            "Get active comment course_id=%s comment_id=%s", course_id, comment_id
-        )
+        logger.debug("Get active comment course_id=%s comment_id=%s", course_id, comment_id)
         result = await db.execute(
             select(Comment).where(
                 Comment.id == comment_id,
@@ -206,9 +197,7 @@ class CommentRepository:
         comment.deleted_at = datetime.now(UTC)
         comment.deleted_by_user_id = user_id
         await db.flush()
-        logger.info(
-            "Comment soft deleted comment_id=%s user_id=%s", comment_id, user_id
-        )
+        logger.info("Comment soft deleted comment_id=%s user_id=%s", comment_id, user_id)
         return True
 
 

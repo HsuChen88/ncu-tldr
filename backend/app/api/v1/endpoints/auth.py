@@ -26,11 +26,7 @@ logger = logging.getLogger(__name__)
 
 
 def _set_auth_cookies(response: Response, tokens: AuthTokens) -> None:
-    days = (
-        _settings.refresh_token_remember_me_expire_days
-        if tokens.remember_me
-        else _settings.refresh_token_expire_days
-    )
+    days = _settings.refresh_token_remember_me_expire_days if tokens.remember_me else _settings.refresh_token_expire_days
     response.set_cookie(
         key="access_token",
         value=tokens.access_token,
@@ -59,9 +55,7 @@ def _clear_auth_cookies(response: Response) -> None:
 
 
 @router.post("/register", response_model=MessageResponse)
-async def register(
-    req: RegisterRequest, arq: ArqDep, db: AsyncSession = Depends(get_db)
-):
+async def register(req: RegisterRequest, arq: ArqDep, db: AsyncSession = Depends(get_db)):
     logger.debug("Register endpoint called email=%s", mask_email(req.email))
     return await auth_service.register(db, req, arq)
 
@@ -79,19 +73,13 @@ async def verify_email(
 
 
 @router.post("/resend-verification", response_model=MessageResponse)
-async def resend_verification(
-    req: ResendVerificationRequest, arq: ArqDep, db: AsyncSession = Depends(get_db)
-):
-    logger.debug(
-        "Resend-verification endpoint called email=%s", mask_email(str(req.email))
-    )
+async def resend_verification(req: ResendVerificationRequest, arq: ArqDep, db: AsyncSession = Depends(get_db)):
+    logger.debug("Resend-verification endpoint called email=%s", mask_email(str(req.email)))
     return await auth_service.resend_verification(db, req, arq)
 
 
 @router.post("/login", response_model=UserOut)
-async def login(
-    req: LoginRequest, response: Response, db: AsyncSession = Depends(get_db)
-):
+async def login(req: LoginRequest, response: Response, db: AsyncSession = Depends(get_db)):
     logger.debug(
         "Login endpoint called email=%s remember_me=%s",
         mask_email(req.email),

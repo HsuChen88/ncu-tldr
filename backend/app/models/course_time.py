@@ -19,8 +19,6 @@ class CourseTime(Base):
     course: Mapped["Course"] = relationship(back_populates="course_times")  # type: ignore[name-defined]  # noqa: F821
 
     __table_args__ = (
-        UniqueConstraint(
-            "course_id", "day", "period", name="uq_course_times_cid_day_period"
-        ),
+        UniqueConstraint("course_id", "day", "period", name="uq_course_times_cid_day_period"),
         Index("idx_course_times_lookup", "day", "period"),
     )

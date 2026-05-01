@@ -27,9 +27,7 @@ async def list_courses(
     db: AsyncSession = Depends(get_db),
 ):
     slots = slots or []
-    logger.debug(
-        "List courses endpoint q=%s sort=%s slots_count=%s", q, sort, len(slots)
-    )
+    logger.debug("List courses endpoint q=%s sort=%s slots_count=%s", q, sort, len(slots))
     return await course_service.list_courses(db, q=q, sort=sort, slots=slots)
 
 

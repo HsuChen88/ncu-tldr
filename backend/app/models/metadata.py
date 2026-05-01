@@ -11,8 +11,6 @@ class Metadata(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, server_default=text("1"))
     version: Mapped[str] = mapped_column(String(32), nullable=False)
-    last_update_time: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), nullable=False
-    )
+    last_update_time: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
     __table_args__ = (CheckConstraint("id = 1", name="single_row"),)

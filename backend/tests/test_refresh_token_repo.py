@@ -37,9 +37,7 @@ async def test_create_and_get_by_hash(db: AsyncSession, test_user: User) -> None
     token_hash = hash_token(raw)
     expires = datetime.now(UTC) + timedelta(days=1)
 
-    created = await refresh_token_repo.create(
-        db, user_id=test_user.id, token_hash=token_hash, expires_at=expires
-    )
+    created = await refresh_token_repo.create(db, user_id=test_user.id, token_hash=token_hash, expires_at=expires)
     assert created.token_hash == token_hash
 
     fetched = await refresh_token_repo.get_by_hash(db, token_hash)
@@ -57,9 +55,7 @@ async def test_revoke(db: AsyncSession, test_user: User) -> None:
     raw = generate_refresh_token_str()
     token_hash = hash_token(raw)
     expires = datetime.now(UTC) + timedelta(days=1)
-    token = await refresh_token_repo.create(
-        db, user_id=test_user.id, token_hash=token_hash, expires_at=expires
-    )
+    token = await refresh_token_repo.create(db, user_id=test_user.id, token_hash=token_hash, expires_at=expires)
 
     await refresh_token_repo.revoke(db, token)
 
@@ -72,9 +68,7 @@ async def test_revoke_all_for_user(db: AsyncSession, test_user: User) -> None:
     expires = datetime.now(UTC) + timedelta(days=1)
     for _ in range(3):
         raw = generate_refresh_token_str()
-        await refresh_token_repo.create(
-            db, user_id=test_user.id, token_hash=hash_token(raw), expires_at=expires
-        )
+        await refresh_token_repo.create(db, user_id=test_user.id, token_hash=hash_token(raw), expires_at=expires)
 
     await refresh_token_repo.revoke_all_for_user(db, test_user.id)
 
@@ -87,9 +81,7 @@ async def test_revoke_all_for_user(db: AsyncSession, test_user: User) -> None:
     )
     raw = generate_refresh_token_str()
     other_token_hash = hash_token(raw)
-    await refresh_token_repo.create(
-        db, user_id=other_user.id, token_hash=other_token_hash, expires_at=expires
-    )
+    await refresh_token_repo.create(db, user_id=other_user.id, token_hash=other_token_hash, expires_at=expires)
 
     other_fetched = await refresh_token_repo.get_by_hash(db, other_token_hash)
     assert other_fetched is not None

@@ -50,21 +50,13 @@ class AuthService:
             email_verified=user.email_verified,
         )
 
-    async def _issue_tokens(
-        self, db: AsyncSession, user: User, remember_me: bool = False
-    ) -> AuthTokens:
+    async def _issue_tokens(self, db: AsyncSession, user: User, remember_me: bool = False) -> AuthTokens:
         access_token = create_access_token(str(user.id))
         raw_refresh = generate_refresh_token_str()
         token_hash = hash_token(raw_refresh)
-        days = (
-            _settings.refresh_token_remember_me_expire_days
-            if remember_me
-            else _settings.refresh_token_expire_days
-        )
+        days = _settings.refresh_token_remember_me_expire_days if remember_me else _settings.refresh_token_expire_days
         expires_at = datetime.now(UTC) + timedelta(days=days)
-        await refresh_token_repo.create(
-            db, user_id=user.id, token_hash=token_hash, expires_at=expires_at
-        )
+        await refresh_token_repo.create(db, user_id=user.id, token_hash=token_hash, expires_at=expires_at)
         logger.debug(
             "Issued auth tokens for user_id=%s remember_me=%s",
             user.id,
@@ -77,9 +69,7 @@ class AuthService:
             remember_me=remember_me,
         )
 
-    async def register(
-        self, db: AsyncSession, req: RegisterRequest, arq: ArqRedis
-    ) -> MessageResponse:
+    async def register(self, db: AsyncSession, req: RegisterRequest, arq: ArqRedis) -> MessageResponse:
         logger.info("Register attempt email=%s", mask_email(req.email))
         existing = await user_repo.get_by_email(db, req.email)
         if existing:
@@ -108,32 +98,18 @@ class AuthService:
         record = await email_verification_token_repo.get_by_token(db, token)
         if record is None:
             logger.warning("Verify email failed: token not found")
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST, detail="無效的驗證連結"
-            )
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="無效的驗證連結")
         if record.used_at is not None:
-            logger.warning(
-                "Verify email failed: token already used user_id=%s", record.user_id
-            )
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST, detail="驗證連結已使用過"
-            )
+            logger.warning("Verify email failed: token already used user_id=%s", record.user_id)
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="驗證連結已使用過")
         if datetime.now(UTC) > record.expires_at:
-            logger.warning(
-                "Verify email failed: token expired user_id=%s", record.user_id
-            )
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST, detail="驗證連結已過期"
-            )
+            logger.warning("Verify email failed: token expired user_id=%s", record.user_id)
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="驗證連結已過期")
 
         user = await user_repo.get_by_id(db, record.user_id)
         if user is None:
-            logger.error(
-                "Verify email failed: user not found user_id=%s", record.user_id
-            )
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND, detail="使用者不存在"
-            )
+            logger.error("Verify email failed: user not found user_id=%s", record.user_id)
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="使用者不存在")
 
         await email_verification_token_repo.mark_used(db, record)
         logger.debug("Verification token marked used user_id=%s", user.id)
@@ -147,15 +123,9 @@ class AuthService:
 
     async def login(self, db: AsyncSession, req: LoginRequest) -> AuthTokens:
         user = await user_repo.get_by_email(db, req.email)
-        if not user or not await async_verify_password(
-            req.password, user.hashed_password
-        ):
-            logger.info(
-                "Login failed: invalid credentials email=%s", mask_email(req.email)
-            )
-            raise HTTPException(
-                status.HTTP_401_UNAUTHORIZED, "Invalid email or password"
-            )
+        if not user or not await async_verify_password(req.password, user.hashed_password):
+            logger.info("Login failed: invalid credentials email=%s", mask_email(req.email))
+            raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid email or password")
         if not user.email_verified:
             logger.warning("Login blocked: email not verified user_id=%s", user.id)
             raise HTTPException(
@@ -177,9 +147,7 @@ class AuthService:
             # Token was already used — possible theft. Revoke all tokens for this user.
             logger.error("Refresh token reuse detected user_id=%s", record.user_id)
             await refresh_token_repo.revoke_all_for_user(db, record.user_id)
-            raise HTTPException(
-                status.HTTP_401_UNAUTHORIZED, "Refresh token reuse detected"
-            )
+            raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Refresh token reuse detected")
 
         if datetime.now(UTC) > record.expires_at:
             logger.warning("Refresh failed: token expired user_id=%s", record.user_id)
@@ -212,15 +180,11 @@ class AuthService:
         else:
             logger.debug("Logout token not found or already revoked")
 
-    async def resend_verification(
-        self, db: AsyncSession, req: ResendVerificationRequest, arq: ArqRedis
-    ) -> MessageResponse:
+    async def resend_verification(self, db: AsyncSession, req: ResendVerificationRequest, arq: ArqRedis) -> MessageResponse:
         user = await user_repo.get_by_email(db, str(req.email))
         if user is not None and not user.email_verified:
             token_str = str(uuid.uuid4())
-            await email_verification_token_repo.create(
-                db, user_id=user.id, token=token_str
-            )
+            await email_verification_token_repo.create(db, user_id=user.id, token=token_str)
             await arq.enqueue_job("send_verification_email_task", user.email, token_str)
             logger.info("Resent verification email enqueued user_id=%s", user.id)
         else:

@@ -75,9 +75,7 @@ class ReviewRepository:
         )
         return review
 
-    async def list_by_user(
-        self, db: AsyncSession, user_id: uuid.UUID
-    ) -> list[tuple[Review, str]]:
+    async def list_by_user(self, db: AsyncSession, user_id: uuid.UUID) -> list[tuple[Review, str]]:
         logger.debug("List reviews by user user_id=%s", user_id)
         result = await db.execute(
             select(Review, Course.title)
@@ -102,9 +100,7 @@ class ReviewRepository:
             user_id,
             reaction,
         )
-        result = await db.execute(
-            select(Review).where(Review.id == review_id, Review.is_deleted.is_(False))
-        )
+        result = await db.execute(select(Review).where(Review.id == review_id, Review.is_deleted.is_(False)))
         review = result.scalar_one_or_none()
         if review is None:
             logger.warning("React target review not found review_id=%s", review_id)
@@ -137,11 +133,7 @@ class ReviewRepository:
                 existing.reaction = reaction_int
                 user_reaction = reaction
         else:
-            db.add(
-                ReviewReaction(
-                    user_id=user_id, review_id=review_id, reaction=reaction_int
-                )
-            )
+            db.add(ReviewReaction(user_id=user_id, review_id=review_id, reaction=reaction_int))
             if reaction_int == _LIKE:
                 review.likes += 1
             else:

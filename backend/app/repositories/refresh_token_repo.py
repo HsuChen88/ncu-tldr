@@ -19,22 +19,16 @@ class RefreshTokenRepository:
         token_hash: str,
         expires_at: datetime,
     ) -> RefreshToken:
-        token = RefreshToken(
-            user_id=user_id, token_hash=token_hash, expires_at=expires_at
-        )
+        token = RefreshToken(user_id=user_id, token_hash=token_hash, expires_at=expires_at)
         db.add(token)
         await db.flush()
         await db.refresh(token)
         logger.debug("Refresh token created user_id=%s", user_id)
         return token
 
-    async def get_by_hash(
-        self, db: AsyncSession, token_hash: str
-    ) -> RefreshToken | None:
+    async def get_by_hash(self, db: AsyncSession, token_hash: str) -> RefreshToken | None:
         logger.debug("Refresh token lookup by hash")
-        result = await db.execute(
-            select(RefreshToken).where(RefreshToken.token_hash == token_hash)
-        )
+        result = await db.execute(select(RefreshToken).where(RefreshToken.token_hash == token_hash))
         return result.scalars().first()
 
     async def revoke(self, db: AsyncSession, token: RefreshToken) -> None:
@@ -52,11 +46,7 @@ class RefreshTokenRepository:
         logger.warning("All refresh tokens revoked user_id=%s", user_id)
 
     async def delete_expired(self, db: AsyncSession) -> int:
-        result = await db.execute(
-            delete(RefreshToken).where(
-                RefreshToken.expires_at < datetime.now(UTC)
-            )
-        )
+        result = await db.execute(delete(RefreshToken).where(RefreshToken.expires_at < datetime.now(UTC)))
         await db.flush()
         count = result.rowcount
         if count:

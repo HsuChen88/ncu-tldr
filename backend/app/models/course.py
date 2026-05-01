@@ -14,9 +14,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
 
-course_type_enum = ENUM(
-    "REQUIRED", "ELECTIVE", name="course_type_enum", create_type=False
-)
+course_type_enum = ENUM("REQUIRED", "ELECTIVE", name="course_type_enum", create_type=False)
 
 
 class Course(Base):
@@ -27,21 +25,13 @@ class Course(Base):
     class_no: Mapped[str] = mapped_column(Text, nullable=False)
     title: Mapped[str] = mapped_column(Text, nullable=False)
     credit: Mapped[int] = mapped_column(SmallInteger, nullable=False)
-    password_card: Mapped[str] = mapped_column(
-        Text, nullable=False, server_default=text("'NONE'")
-    )
+    password_card: Mapped[str] = mapped_column(Text, nullable=False, server_default=text("'NONE'"))
     limit_cnt: Mapped[int | None] = mapped_column(Integer)
-    admit_cnt: Mapped[int] = mapped_column(
-        Integer, nullable=False, server_default=text("0")
-    )
-    wait_cnt: Mapped[int] = mapped_column(
-        Integer, nullable=False, server_default=text("0")
-    )
+    admit_cnt: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"))
+    wait_cnt: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"))
     course_type: Mapped[str] = mapped_column(course_type_enum, nullable=False)
     last_semester: Mapped[str | None] = mapped_column(Text)
-    updated_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), nullable=False, server_default=text("now()")
-    )
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=text("now()"))
 
     course_teachers: Mapped[list["CourseTeacher"]] = relationship(  # type: ignore[name-defined]  # noqa: F821
         back_populates="course", cascade="all, delete-orphan"

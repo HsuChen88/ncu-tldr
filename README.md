@@ -124,11 +124,11 @@ NCU-TLDR/
 2. **Formating**
    - Check
         ```bash
-        pnpm run backend:lint
+        pnpm run backend:format
         ```
    - Fix
         ```bash
-        pnpm run backend:lint:fix
+        pnpm run backend:format:fix
         ```
 
 ### Docker

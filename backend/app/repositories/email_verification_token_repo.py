@@ -29,13 +29,9 @@ class EmailVerificationTokenRepository:
         logger.debug("Email verification token created user_id=%s", user_id)
         return record
 
-    async def get_by_token(
-        self, db: AsyncSession, token: str
-    ) -> EmailVerificationToken | None:
+    async def get_by_token(self, db: AsyncSession, token: str) -> EmailVerificationToken | None:
         logger.debug("Lookup email verification token")
-        result = await db.execute(
-            select(EmailVerificationToken).where(EmailVerificationToken.token == token)
-        )
+        result = await db.execute(select(EmailVerificationToken).where(EmailVerificationToken.token == token))
         return result.scalar_one_or_none()
 
     async def mark_used(self, db: AsyncSession, record: EmailVerificationToken) -> None:

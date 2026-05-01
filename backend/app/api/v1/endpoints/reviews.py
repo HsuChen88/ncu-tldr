@@ -31,9 +31,7 @@ async def create_review(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    logger.debug(
-        "Create review endpoint course_id=%s user_id=%s", course_id, current_user.id
-    )
+    logger.debug("Create review endpoint course_id=%s user_id=%s", course_id, current_user.id)
     return await review_service.create_review(db, course_id, current_user, data)
 
 
@@ -51,14 +49,10 @@ async def react_to_review(
         review_id,
         current_user.id,
     )
-    return await review_service.react_to_review(
-        db, review_id, current_user.id, data.reaction
-    )
+    return await review_service.react_to_review(db, review_id, current_user.id, data.reaction)
 
 
-@router.delete(
-    "/{course_id}/reviews/{review_id}", status_code=status.HTTP_204_NO_CONTENT
-)
+@router.delete("/{course_id}/reviews/{review_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_review(
     course_id: int,
     review_id: int,

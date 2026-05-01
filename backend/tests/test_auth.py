@@ -89,9 +89,7 @@ async def test_verify_email_full_flow(client: AsyncClient) -> None:
         captured["token"] = token
         return True
 
-    with patch(
-        "app.services.auth_service.send_verification_email", side_effect=capture
-    ):
+    with patch("app.services.auth_service.send_verification_email", side_effect=capture):
         await client.post(
             "/api/v1/auth/register",
             json={
@@ -103,9 +101,7 @@ async def test_verify_email_full_flow(client: AsyncClient) -> None:
 
     assert "token" in captured
 
-    resp = await client.get(
-        "/api/v1/auth/verify-email", params={"token": captured["token"]}
-    )
+    resp = await client.get("/api/v1/auth/verify-email", params={"token": captured["token"]})
     assert resp.status_code == 200
     data = resp.json()
     # No accessToken in body anymore — it's in the cookie
@@ -124,9 +120,7 @@ async def test_verify_email_token_reuse(client: AsyncClient) -> None:
         captured["token"] = token
         return True
 
-    with patch(
-        "app.services.auth_service.send_verification_email", side_effect=capture
-    ):
+    with patch("app.services.auth_service.send_verification_email", side_effect=capture):
         await client.post(
             "/api/v1/auth/register",
             json={
@@ -171,9 +165,7 @@ async def test_login_after_verification_succeeds(client: AsyncClient) -> None:
         captured["token"] = token
         return True
 
-    with patch(
-        "app.services.auth_service.send_verification_email", side_effect=capture
-    ):
+    with patch("app.services.auth_service.send_verification_email", side_effect=capture):
         await client.post(
             "/api/v1/auth/register",
             json={
@@ -220,9 +212,7 @@ async def test_me_returns_current_user(client: AsyncClient) -> None:
         captured["token"] = token
         return True
 
-    with patch(
-        "app.services.auth_service.send_verification_email", side_effect=capture
-    ):
+    with patch("app.services.auth_service.send_verification_email", side_effect=capture):
         await client.post(
             "/api/v1/auth/register",
             json={
@@ -246,9 +236,7 @@ async def test_me_returns_current_user(client: AsyncClient) -> None:
 # ── /refresh ──────────────────────────────────────────────────────────────
 
 
-async def test_refresh_without_cookie_returns_401_and_logs_non_error(
-    client: AsyncClient, caplog
-) -> None:
+async def test_refresh_without_cookie_returns_401_and_logs_non_error(client: AsyncClient, caplog) -> None:
     client.cookies.pop("refresh_token", None)
 
     with caplog.at_level("INFO"):
@@ -257,15 +245,11 @@ async def test_refresh_without_cookie_returns_401_and_logs_non_error(
     assert resp.status_code == 401
     assert resp.json()["detail"] == "No refresh token"
     assert any(
-        record.name == "app.api.v1.endpoints.auth"
-        and record.levelname == "INFO"
-        and "no refresh token cookie" in record.message
+        record.name == "app.api.v1.endpoints.auth" and record.levelname == "INFO" and "no refresh token cookie" in record.message
         for record in caplog.records
     )
     assert not any(
-        record.name == "app.db.deps"
-        and record.levelname == "ERROR"
-        and "Database transaction failed; rolling back" in record.message
+        record.name == "app.db.deps" and record.levelname == "ERROR" and "Database transaction failed; rolling back" in record.message
         for record in caplog.records
     )
 
@@ -277,9 +261,7 @@ async def test_refresh_issues_new_tokens(client: AsyncClient) -> None:
         captured["token"] = token
         return True
 
-    with patch(
-        "app.services.auth_service.send_verification_email", side_effect=capture
-    ):
+    with patch("app.services.auth_service.send_verification_email", side_effect=capture):
         await client.post(
             "/api/v1/auth/register",
             json={
@@ -308,9 +290,7 @@ async def test_refresh_reuse_revokes_all_tokens(client: AsyncClient) -> None:
         captured["token"] = token
         return True
 
-    with patch(
-        "app.services.auth_service.send_verification_email", side_effect=capture
-    ):
+    with patch("app.services.auth_service.send_verification_email", side_effect=capture):
         await client.post(
             "/api/v1/auth/register",
             json={
@@ -342,9 +322,7 @@ async def test_logout_clears_cookies(client: AsyncClient) -> None:
         captured["token"] = token
         return True
 
-    with patch(
-        "app.services.auth_service.send_verification_email", side_effect=capture
-    ):
+    with patch("app.services.auth_service.send_verification_email", side_effect=capture):
         await client.post(
             "/api/v1/auth/register",
             json={
