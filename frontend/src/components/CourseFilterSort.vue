@@ -207,7 +207,6 @@ function onPageSizeChange(event: Event) {
       </select>
       <span class="cfs__label">筆</span>
     </div>
-
   </div>
 </template>
 
