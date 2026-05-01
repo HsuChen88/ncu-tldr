@@ -32,14 +32,14 @@ class CourseRepository:
     async def list_courses(
         self,
         db: AsyncSession,
-        q: str | None = None,
+        course_ids: set[int] | None = None,
         sort_field: str | None = None,
         sort_dir: str = "desc",
         slots: list[tuple[int, str]] | None = None,
     ) -> list[tuple]:
         logger.debug(
-            "List courses q=%s sort_field=%s sort_dir=%s slots_count=%s",
-            q,
+            "List courses course_ids_count=%s sort_field=%s sort_dir=%s slots_count=%s",
+            len(course_ids) if course_ids is not None else None,
             sort_field,
             sort_dir,
             len(slots or []),
@@ -66,18 +66,11 @@ class CourseRepository:
             )
         )
 
-        if q:
-            stmt = (
-                stmt.outerjoin(CourseTeacher, CourseTeacher.course_id == Course.id)
-                .outerjoin(Teacher, Teacher.id == CourseTeacher.teacher_id)
-                .where(
-                    or_(
-                        Course.title.ilike(f"%{q}%"),
-                        Teacher.name.ilike(f"%{q}%"),
-                    )
-                )
-                .distinct()
-            )
+        if course_ids is not None and len(course_ids) == 0:
+            return []
+
+        if course_ids is not None:
+            stmt = stmt.where(Course.id.in_(course_ids))
 
         if slots:
             slot_conditions = [(CourseTime.day == day) & (CourseTime.period == period) for day, period in slots]

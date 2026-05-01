@@ -12,6 +12,7 @@ from app.schemas.course import (
     RatingsOut,
     SummaryOut,
 )
+from app.services.search_service import search_service
 
 logger = logging.getLogger(__name__)
 
@@ -134,7 +135,18 @@ class CourseService:
         )
         sort_field, sort_dir = _parse_sort(sort)
         parsed_slots = _parse_slots(slots) if slots else []
-        rows = await course_repo.list_courses(db, q=q, sort_field=sort_field, sort_dir=sort_dir, slots=parsed_slots)
+
+        course_ids: set[int] | None = None
+        if q:
+            course_ids = await search_service.get_matching_course_ids(q, db)
+
+        rows = await course_repo.list_courses(
+            db,
+            course_ids=course_ids,
+            sort_field=sort_field,
+            sort_dir=sort_dir,
+            slots=parsed_slots,
+        )
         return [_to_course_out(row) for row in rows]
 
     async def get_course(self, db: AsyncSession, course_id: int) -> CourseOut:
