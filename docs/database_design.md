@@ -1,0 +1,247 @@
+# Database Design
+
+This document describes the complete database schema for NCU-TLDR.  
+Update this file whenever a migration adds, removes, or alters a table or column.
+
+---
+
+## Entity-Relationship Diagram
+
+```mermaid
+erDiagram
+
+    %% ─────────────────────────────────────────
+    %% Auth & User Identity
+    %% ─────────────────────────────────────────
+
+    users {
+        UUID        id                  PK  "gen_random_uuid()"
+        VARCHAR255  email               UK  "NOT NULL"
+        TEXT        hashed_password         "NOT NULL"
+        BOOLEAN     email_verified          "NOT NULL, default false"
+        VARCHAR100  display_name            "NOT NULL"
+        BOOLEAN     is_active               "NOT NULL, default true"
+        TIMESTAMPTZ created_at              "NOT NULL, default now()"
+    }
+
+    refresh_tokens {
+        UUID        id          PK  "gen_random_uuid()"
+        UUID        user_id     FK  "NOT NULL → users.id CASCADE"
+        VARCHAR64   token_hash  UK  "NOT NULL"
+        TIMESTAMPTZ expires_at      "NOT NULL"
+        TIMESTAMPTZ revoked_at      "nullable"
+        TIMESTAMPTZ created_at      "NOT NULL, default now()"
+    }
+
+    email_verification_tokens {
+        UUID        id          PK  "gen_random_uuid()"
+        UUID        user_id     FK  "NOT NULL → users.id CASCADE"
+        VARCHAR36   token       UK  "NOT NULL"
+        TIMESTAMPTZ expires_at      "NOT NULL"
+        TIMESTAMPTZ used_at         "nullable"
+    }
+
+    %% ─────────────────────────────────────────
+    %% Course Catalog
+    %% ─────────────────────────────────────────
+
+    colleges {
+        INT         id      PK
+        VARCHAR20   code    UK  "NOT NULL"
+        VARCHAR100  name        "NOT NULL"
+    }
+
+    departments {
+        INT         id          PK
+        VARCHAR20   code        UK  "NOT NULL"
+        VARCHAR100  name        UK  "NOT NULL"
+        INT         college_id  FK  "NOT NULL → colleges.id CASCADE"
+    }
+
+    teachers {
+        INT     id      PK
+        TEXT    name    UK  "NOT NULL"
+    }
+
+    courses {
+        INT         id              PK  "autoincrement"
+        INT         external_id     UK  "NOT NULL"
+        TEXT        class_no        UK  "NOT NULL"
+        TEXT        title               "NOT NULL"
+        SMALLINT    credit              "NOT NULL, >= 0"
+        TEXT        password_card       "NOT NULL, default 'NONE'"
+        INT         limit_cnt           "nullable"
+        INT         admit_cnt           "NOT NULL, default 0"
+        INT         wait_cnt            "NOT NULL, default 0"
+        ENUM        course_type         "NOT NULL: REQUIRED | ELECTIVE"
+        TEXT        last_semester       "nullable"
+        TIMESTAMPTZ updated_at          "NOT NULL, default now()"
+    }
+
+    course_teachers {
+        INT         course_id   PK  "FK → courses.id CASCADE"
+        INT         teacher_id  PK  "FK → teachers.id CASCADE"
+        SMALLINT    sort_order      "nullable, default 0"
+    }
+
+    course_departments {
+        INT     course_id       PK  "FK → courses.id CASCADE"
+        INT     department_id   PK  "FK → departments.id CASCADE"
+    }
+
+    course_colleges {
+        INT     course_id   PK  "FK → courses.id CASCADE"
+        INT     college_id  PK  "FK → colleges.id CASCADE"
+    }
+
+    course_times {
+        INT         id          PK  "autoincrement"
+        INT         course_id   FK  "NOT NULL → courses.id CASCADE"
+        SMALLINT    day             "NOT NULL (0=Mon … 6=Sun)"
+        TEXT        period          "NOT NULL (e.g. '1', '2', 'A')"
+    }
+
+    %% ─────────────────────────────────────────
+    %% User-Generated Content
+    %% ─────────────────────────────────────────
+
+    reviews {
+        INT         id                  PK  "autoincrement"
+        INT         course_id           FK  "NOT NULL → courses.id CASCADE"
+        UUID        user_id             FK  "nullable → users.id SET NULL"
+        TEXT        semester                "NOT NULL"
+        TEXT        title                   "NOT NULL"
+        TEXT        content                 "nullable"
+        SMALLINT    gain                    "nullable, 1–5"
+        SMALLINT    high_score              "nullable, 1–5"
+        SMALLINT    easiness               "nullable, 1–5"
+        SMALLINT    teacher_style           "nullable, 1–5"
+        INT         likes                   "NOT NULL, default 0"
+        INT         dislikes                "NOT NULL, default 0"
+        SMALLINT    weekly_hours            "nullable"
+        TEXT        textbook                "nullable"
+        BOOLEAN     is_deleted              "NOT NULL, default false"
+        TIMESTAMPTZ deleted_at              "nullable"
+        UUID        deleted_by_user_id  FK  "nullable → users.id SET NULL"
+        TIMESTAMPTZ created_at              "NOT NULL, default now()"
+    }
+
+    comments {
+        INT         id                  PK  "autoincrement"
+        INT         course_id           FK  "NOT NULL → courses.id CASCADE"
+        UUID        user_id             FK  "nullable → users.id SET NULL"
+        INT         parent_id           FK  "nullable → comments.id SET NULL"
+        TEXT        content                 "NOT NULL"
+        INT         likes                   "NOT NULL, default 0"
+        INT         dislikes                "NOT NULL, default 0"
+        BOOLEAN     is_deleted              "NOT NULL, default false"
+        TIMESTAMPTZ deleted_at              "nullable"
+        UUID        deleted_by_user_id  FK  "nullable → users.id SET NULL"
+        TIMESTAMPTZ created_at              "NOT NULL, default now()"
+    }
+
+    wishlist {
+        INT         id          PK  "autoincrement"
+        INT         course_id   FK  "NOT NULL → courses.id CASCADE"
+        UUID        user_id     FK  "NOT NULL → users.id CASCADE"
+        TIMESTAMPTZ created_at      "NOT NULL, default now()"
+    }
+
+    review_reactions {
+        UUID        user_id     PK  "FK → users.id CASCADE"
+        INT         review_id   PK  "FK → reviews.id CASCADE"
+        SMALLINT    reaction        "NOT NULL (+1 like / -1 dislike)"
+    }
+
+    comment_reactions {
+        UUID        user_id     PK  "FK → users.id CASCADE"
+        INT         comment_id  PK  "FK → comments.id CASCADE"
+        SMALLINT    reaction        "NOT NULL (+1 like / -1 dislike)"
+    }
+
+    %% ─────────────────────────────────────────
+    %% System
+    %% ─────────────────────────────────────────
+
+    metadata {
+        INT         id                  PK  "always 1 (single-row)"
+        VARCHAR32   version                 "NOT NULL"
+        TIMESTAMPTZ last_update_time       "NOT NULL"
+    }
+
+    %% ─────────────────────────────────────────
+    %% Relationships
+    %% ─────────────────────────────────────────
+
+    users                   ||--o{ refresh_tokens              : "owns"
+    users                   ||--o{ email_verification_tokens   : "owns"
+    users                   ||--o{ reviews                     : "writes"
+    users                   ||--o{ comments                    : "writes"
+    users                   ||--o{ wishlist                    : "saves"
+    users                   ||--o{ review_reactions            : "reacts"
+    users                   ||--o{ comment_reactions           : "reacts"
+
+    colleges                ||--o{ departments                 : "contains"
+    colleges                ||--o{ course_colleges             : "tagged on"
+    departments             ||--o{ course_departments          : "tagged on"
+    teachers                ||--o{ course_teachers             : "teaches"
+
+    courses                 ||--o{ course_teachers             : "has"
+    courses                 ||--o{ course_departments          : "belongs to"
+    courses                 ||--o{ course_colleges             : "belongs to"
+    courses                 ||--o{ course_times                : "scheduled at"
+    courses                 ||--o{ reviews                     : "receives"
+    courses                 ||--o{ comments                    : "receives"
+    courses                 ||--o{ wishlist                    : "saved by"
+
+    reviews                 ||--o{ review_reactions            : "receives"
+    comments                ||--o{ comment_reactions           : "receives"
+    comments                |o--o{ comments                    : "replies to (parent_id)"
+```
+
+---
+
+## Table Notes
+
+### Enums
+
+| Enum | Values | Used By |
+|------|--------|---------|
+| `course_type_enum` | `REQUIRED`, `ELECTIVE` | `courses.course_type` |
+
+Reaction values in `review_reactions.reaction` and `comment_reactions.reaction` are stored as `SMALLINT` where `1` = like and `-1` = dislike.
+
+### Soft-Delete Pattern
+
+`reviews` and `comments` use soft-delete:
+- `is_deleted` — logical deletion flag
+- `deleted_at` — timestamp of deletion
+- `deleted_by_user_id` — who deleted it (nullable; `SET NULL` if the moderator is later deleted)
+
+### Key Indexes
+
+| Table | Index | Columns |
+|-------|-------|---------|
+| `users` | `idx_users_email` | `email` (unique) |
+| `courses` | `uq_courses_external_id` | `external_id` (unique) |
+| `reviews` | `idx_reviews_course_id_is_deleted` | `course_id`, `is_deleted` |
+| `comments` | `idx_comments_course_id_is_deleted` | `course_id`, `is_deleted` |
+| `refresh_tokens` | `idx_refresh_tokens_token_hash` | `token_hash` (unique) |
+| `course_times` | `idx_course_times_lookup` | `day`, `period` |
+| `comment_reactions` | `idx_comment_reactions_comment_id` | `comment_id` |
+| `review_reactions` | `idx_review_reactions_review_id` | `review_id` |
+
+### `metadata` Table
+
+Singleton table enforced by `CHECK (id = 1)`.  
+Tracks the current course-data version and the timestamp of the last sync from the upstream course registry.
+
+### Cascade Rules
+
+| Relationship | On Delete |
+|--------------|-----------|
+| `courses` → child tables (`reviews`, `comments`, `course_teachers`, …) | `CASCADE` |
+| `users` → `reviews.user_id` | `SET NULL` (review is preserved, author anonymised) |
+| `users` → `comments.user_id` | `SET NULL` |
+| `users` → `refresh_tokens`, `email_verification_tokens`, `wishlist` | `CASCADE` |
+| `colleges` → `departments` | `CASCADE` |
