@@ -74,6 +74,26 @@ function handleKeydown(e: KeyboardEvent) {
         <path d="m6 6 12 12" />
       </svg>
     </button>
+    <button
+      type="button"
+      class="search-bar__submit"
+      aria-label="執行搜尋"
+      @click="handleSearch"
+    >
+      <svg
+        width="16"
+        height="16"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2.5"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      >
+        <circle cx="11" cy="11" r="8" />
+        <path d="m21 21-4.3-4.3" />
+      </svg>
+    </button>
   </div>
 </template>
 
@@ -135,5 +155,21 @@ function handleKeydown(e: KeyboardEvent) {
 .search-bar__clear:hover {
   color: var(--color-text-primary);
   background: var(--color-background-alt);
+}
+
+.search-bar__submit {
+  flex-shrink: 0;
+  padding: var(--spacing-xs) var(--spacing-sm);
+  color: var(--color-surface);
+  background: var(--color-accent-primary);
+  border-radius: var(--radius-full);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all var(--transition-fast);
+}
+
+.search-bar__submit:hover {
+  background: var(--color-accent-secondary);
 }
 </style>
