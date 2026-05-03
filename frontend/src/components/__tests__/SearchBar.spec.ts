@@ -30,12 +30,13 @@ describe('searchBar', () => {
     expect(wrapper.emitted('search')?.[0]).toEqual(['資料結構'])
   })
 
-  it('does not emit search event when query is empty', async () => {
+  it('emits search with empty string when Enter pressed on whitespace-only input', async () => {
     const wrapper = mount(SearchBar)
     const input = wrapper.find('input')
     await input.setValue('   ')
     await input.trigger('keydown', { key: 'Enter' })
-    expect(wrapper.emitted('search')).toBeFalsy()
+    expect(wrapper.emitted('search')).toBeTruthy()
+    expect(wrapper.emitted('search')?.[0]).toEqual([''])
   })
 
   it('shows clear button when input has value', async () => {

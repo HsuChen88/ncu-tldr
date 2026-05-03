@@ -13,8 +13,21 @@ vi.mock('@/api/wishlist', async (importOriginal) => {
     ...mod,
     getWishlist: vi.fn().mockResolvedValue(mockWishList),
     voteForCourse: vi.fn().mockResolvedValue(undefined),
+    unvoteForCourse: vi.fn().mockResolvedValue(undefined),
   }
 })
+
+vi.mock('@/stores/useCoursePairsStore', () => ({
+  useCoursePairsStore: () => ({
+    fetchPairs: vi.fn().mockResolvedValue(undefined),
+    pairs: [],
+    isLoading: false,
+    getTeachersByCourseName: vi.fn().mockReturnValue([]),
+    getCourseNamesByTeacher: vi.fn().mockReturnValue([]),
+    isValidPair: vi.fn().mockReturnValue(false),
+    getCourseIdByPair: vi.fn().mockReturnValue(undefined),
+  }),
+}))
 
 describe('wishingWell', () => {
   async function mountWishingWell() {

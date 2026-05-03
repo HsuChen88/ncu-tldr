@@ -13,6 +13,7 @@ describe('useAuthStore', () => {
   beforeEach(() => {
     localStorage.clear()
     setActivePinia(createPinia())
+    vi.clearAllMocks()
   })
 
   it('logs in and sets user', async () => {

@@ -7,8 +7,25 @@ import HomeView from '../HomeView.vue'
 
 vi.mock('@/api/wishlist', () => ({
   getWishlist: vi.fn().mockResolvedValue([]),
-  addWish: vi.fn(),
-  removeWish: vi.fn(),
+  voteForCourse: vi.fn().mockResolvedValue(undefined),
+  unvoteForCourse: vi.fn().mockResolvedValue(undefined),
+}))
+
+vi.mock('@/api/courses', () => ({
+  getCourses: vi.fn().mockResolvedValue([]),
+  getCourseById: vi.fn(),
+}))
+
+vi.mock('@/stores/useCoursePairsStore', () => ({
+  useCoursePairsStore: () => ({
+    fetchPairs: vi.fn().mockResolvedValue(undefined),
+    pairs: [],
+    isLoading: false,
+    getTeachersByCourseName: vi.fn().mockReturnValue([]),
+    getCourseNamesByTeacher: vi.fn().mockReturnValue([]),
+    isValidPair: vi.fn().mockReturnValue(false),
+    getCourseIdByPair: vi.fn().mockReturnValue(undefined),
+  }),
 }))
 
 const mockCourses: Course[] = [

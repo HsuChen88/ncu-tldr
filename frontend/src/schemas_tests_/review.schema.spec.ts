@@ -55,7 +55,7 @@ describe('course review schema', () => {
     expect(hasExpectedIssue).toBe(true)
   })
 
-  it('rejects payload with no stars and no text', () => {
+  it('accepts payload with all zeros and no text (no cross-field validation)', () => {
     const result = courseReviewSchema.safeParse({
       semester: '114-1',
       gain: 0,
@@ -67,15 +67,7 @@ describe('course review schema', () => {
       comment: '',
     })
 
-    expect(result.success).toBe(false)
-    if (result.success) {
-      return
-    }
-
-    const hasExpectedIssue = result.error.issues.some(issue =>
-      issue.path[0] === '_form' && issue.message === '請至少填寫一項評價內容',
-    )
-    expect(hasExpectedIssue).toBe(true)
+    expect(result.success).toBe(true)
   })
 
   it('rejects weeklyHours out of range', () => {

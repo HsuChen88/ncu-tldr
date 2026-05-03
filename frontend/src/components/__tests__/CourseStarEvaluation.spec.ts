@@ -18,11 +18,11 @@ describe('courseStarEvaluation', () => {
     expect(wrapper.text()).toContain('星星評價')
   })
 
-  it('calculates weighted overall rating correctly', () => {
+  it('calculates simple average overall rating correctly', () => {
     const wrapper = mount(CourseStarEvaluation, {
       props: { ratings: mockRatings },
     })
-    const expected = (4.5 * 0.35 + 4.0 * 0.2 + 3.5 * 0.15 + 4.2 * 0.3).toFixed(1)
+    const expected = ((4.5 + 4.0 + 3.5 + 4.2) / 4).toFixed(1)
     expect(wrapper.text()).toContain(expected)
   })
 

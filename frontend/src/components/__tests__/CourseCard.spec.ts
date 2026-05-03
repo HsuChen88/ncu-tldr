@@ -51,10 +51,10 @@ describe('courseCard', () => {
     expect(wrapper.text()).toContain('#程式設計')
   })
 
-  it('renders full long course name via CSS truncation', () => {
+  it('renders long course name truncated with full name in title attribute', () => {
     const longNameCourse = { ...mockCourse, name: '這是一個非常長的課程名稱' }
     const wrapper = mountCard(longNameCourse)
-    expect(wrapper.text()).toContain('這是一個非常長的課程名稱')
+    expect(wrapper.find('.course-card__title[title]').attributes('title')).toBe('這是一個非常長的課程名稱')
   })
 
   it('emits select event when clicked', async () => {

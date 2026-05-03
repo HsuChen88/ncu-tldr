@@ -1,6 +1,13 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import router from '../index'
+
+vi.mock('@/stores/useAuthStore', () => ({
+  useAuthStore: () => ({
+    hydrateFromStorage: vi.fn().mockResolvedValue(undefined),
+    isLoggedIn: true,
+  }),
+}))
 
 describe('router', () => {
   it('has home route', () => {
