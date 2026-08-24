@@ -40,8 +40,10 @@
 ```text
 NCU-TLDR/
 ├── backend/                  # 後端應用程式 (Python/FastAPI)
+│   ├── app/                  # API、服務、資料存取與模型
 │   ├── main.py               # 應用程式入口
-│   └── requirements.txt      # Python 依賴清單
+│   ├── pyproject.toml        # Python 專案與工具設定
+│   └── uv.lock               # Python 鎖定依賴
 ├── frontend/                 # 前端應用程式 (Vue 3 + Vite)
 │   ├── public/               # 公共靜態資源
 │   ├── src/                  # 原始碼目錄
@@ -55,12 +57,13 @@ NCU-TLDR/
 │   ├── index.html            # 應用程式入口點
 │   └── vite.config.ts        # Vite 設定檔
 ├── docs/                     # 專案文件
-│   └── database-design.md    # 資料庫設計文件
+│   ├── configuration-audit.md # 配置審視、風險與改善清單
+│   └── database_design.md    # 資料庫設計文件
 ├── docker-compose.yml        # Docker 開發環境（db + backend + frontend）
 ├── docker-compose.dev.yml    # 選用：前端 hot reload 進階設定
 ├── docker-compose.prod.yml   # 生產環境覆寫（日後使用）
 ├── .dockerignore             # Docker build context 忽略規則
-├── pnpm-workspace.yaml       # Monorepo Workspace 設定
+├── package.json              # 根目錄自動化指令與 Git hooks
 └── README.md                 # 專案說明文件
 ```
 
@@ -86,6 +89,13 @@ NCU-TLDR/
 
 2. **啟動開發環境**
     ```bash
+    cp .env.example .env
+    ```
+    請先修改 `.env` 中所有 `change-me-*` 值；正式環境不得沿用範例密鑰。
+
+    Email 驗證是所有環境的必要功能，因此 `AWS_ACCESS_KEY_ID`、`AWS_SECRET_ACCESS_KEY` 也不得留空；本機開發請使用可受控的 SES 測試帳號。
+
+    ```bash
     pnpm run docker:dev:watch
     ```
 
@@ -102,6 +112,8 @@ NCU-TLDR/
 5. **開始開發**
     - 前端：[http://localhost:5173](http://localhost:5173)
     - 後端 API 文檔：[http://localhost:8000/docs](http://localhost:8000/docs)
+
+    瀏覽器端一律透過前端同源的 `/api/v1/*` 呼叫 API；Vite 開發伺服器與正式 Nginx 會透明轉送到 backend，不會改寫 API 版本。
 
 ### 代碼品質
 
@@ -133,7 +145,7 @@ NCU-TLDR/
 
 ### Docker
 
-本專案採用 **Nulti-stage Build** 與 **Compose Watch**。
+本專案採用 **Multi-stage Build** 與 **Compose Watch**。
 
 - 開發環境 (dev)
     - 啟動 (hot reload)

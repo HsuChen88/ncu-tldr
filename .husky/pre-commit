@@ -54,9 +54,12 @@ run_checks() {
 
 print_msg "$G" "🚀 [Pre-commit] Starting checks..."
 
+ROOT=$(git rev-parse --show-toplevel)
+cd "$ROOT"
+
 if git diff --cached --name-only | grep -q "^backend/"; then
     run_checks \
-        "backend" \
+        "." \
         "Backend" \
         "pnpm run backend:lint" \
         "pnpm run backend:lint:fix" \
@@ -68,9 +71,9 @@ fi
 
 if git diff --cached --name-only | grep -q "^frontend/"; then
     run_checks \
-        "frontend" \
+        "." \
         "Frontend" \
-        "pnpm run lint" \
+        "pnpm run frontend:lint" \
         "pnpm run frontend:lint:fix" \
         "" \
         ""
