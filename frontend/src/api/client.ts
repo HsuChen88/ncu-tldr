@@ -1,4 +1,3 @@
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL?.trim() || ''
 const NON_REFRESHABLE_401_PATHS = new Set([
   '/api/v1/auth/login',
   '/api/v1/auth/register',
@@ -15,10 +14,6 @@ export class ApiError extends Error {
   }
 }
 
-export function hasBackendApi(): boolean {
-  return API_BASE_URL.length > 0
-}
-
 export function getDataSourceLabel(): 'API' {
   return 'API'
 }
@@ -31,7 +26,7 @@ function shouldAttemptRefresh(path: string, isRetry: boolean, status: number): b
 }
 
 async function doFetch(path: string, options: RequestInit): Promise<Response> {
-  return fetch(`${API_BASE_URL}${path}`, {
+  return fetch(path, {
     ...options,
     credentials: 'include',
     headers: {
@@ -42,10 +37,6 @@ async function doFetch(path: string, options: RequestInit): Promise<Response> {
 }
 
 export async function request<T>(path: string, options: RequestInit = {}, _isRetry = false): Promise<T> {
-  if (!hasBackendApi()) {
-    throw new ApiError('Backend API is not configured. Please set VITE_API_BASE_URL.', 500)
-  }
-
   const response = await doFetch(path, options)
 
   if (shouldAttemptRefresh(path, _isRetry, response.status)) {

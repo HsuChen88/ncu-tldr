@@ -1,23 +1,18 @@
 name: ncu-tldr-prod
 services:
   db:
-    container_name: ncu-tldr-prod-db
     image: postgres:18-alpine
     restart: unless-stopped
 
   frontend:
-    container_name: ncu-tldr-prod-frontend
     build:
       dockerfile: Dockerfile
       target: prod
-      args:
-        VITE_API_BASE_URL: ${VITE_API_BASE_URL}
     restart: unless-stopped
     ports:
       - "80:8080"
 
   redis:
-    container_name: ncu-tldr-prod-redis
     image: redis:7-alpine
     restart: unless-stopped
     healthcheck:
@@ -27,7 +22,6 @@ services:
       retries: 10
 
   backend:
-    container_name: ncu-tldr-prod-backend
     build:
       dockerfile: Dockerfile
       target: prod
@@ -37,7 +31,6 @@ services:
         condition: service_healthy
 
   redisinsight:
-    container_name: ncu-tldr-prod-redisinsight
     image: redis/redisinsight:latest
     restart: unless-stopped
     ports:
@@ -47,7 +40,6 @@ services:
         condition: service_healthy
 
   worker:
-    container_name: ncu-tldr-prod-worker
     build:
       dockerfile: Dockerfile
       target: prod

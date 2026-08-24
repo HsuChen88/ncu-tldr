@@ -14,6 +14,9 @@ services:
 
   redis:
     image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes", "--appendfsync", "everysec"]
+    volumes:
+      - redisdata:/data
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -23,10 +26,8 @@ services:
   backend:
     build:
       context: ./backend/
-    environment:
-      DATABASE_URL: ${DATABASE_URL}
-      JWT_SECRET_KEY: ${JWT_SECRET_KEY}
-      X_SYNC_SECRET_KEY: ${X_SYNC_SECRET_KEY}
+    env_file:
+      - ./.env
     healthcheck:
       test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')\""]
       interval: 60s
@@ -51,6 +52,8 @@ services:
     build:
       context: ./backend/
     command: ["arq", "worker.WorkerSettings"]
+    env_file:
+      - ./.env
     depends_on:
       db:
         condition: service_healthy
@@ -68,3 +71,4 @@ services:
 volumes:
   pgdata:
   ridata:
+  redisdata:
