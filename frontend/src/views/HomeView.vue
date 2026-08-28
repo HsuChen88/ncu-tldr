@@ -80,7 +80,7 @@ function handleSlotSubmit(slots: TimeSlot[]): void {
 }
 
 function handleWishCourseSelect(course: WishCourse) {
-  router.push({ name: 'course-detail', params: { id: course.id } })
+  router.push({ name: 'course-detail', params: { id: course.courseId } })
 }
 </script>
 

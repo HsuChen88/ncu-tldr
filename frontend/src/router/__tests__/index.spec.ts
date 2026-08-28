@@ -22,6 +22,13 @@ describe('router', () => {
     expect(detailRoute?.path).toBe('/course/:id')
   })
 
+  it('has a protected wishlist route', () => {
+    const wishlistRoute = router.getRoutes().find(r => r.name === 'wishlist')
+    expect(wishlistRoute).toBeDefined()
+    expect(wishlistRoute?.path).toBe('/wishlist')
+    expect(wishlistRoute?.meta.requiresAuth).toBe(true)
+  })
+
   it('course detail route accepts id param', () => {
     const detailRoute = router.getRoutes().find(r => r.name === 'course-detail')
     expect(detailRoute?.path).toContain(':id')

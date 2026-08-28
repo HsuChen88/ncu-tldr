@@ -45,6 +45,7 @@ describe('homeView', () => {
       routes: [
         { path: '/', name: 'home', component: HomeView },
         { path: '/course/:id', name: 'course-detail', component: { template: '<div>Detail</div>' } },
+        { path: '/wishlist', name: 'wishlist', component: { template: '<div>Wishlist</div>' } },
       ],
     })
   }
@@ -108,9 +109,10 @@ describe('homeView', () => {
 
     const wishingWell = wrapper.findComponent({ name: 'WishingWell' })
     await wishingWell.vm.$emit('select-course', {
-      id: 1,
-      name: '演算法',
-      teacher: '王大明',
+      courseId: 1,
+      title: '演算法',
+      voteCount: 5,
+      hasVoted: false,
     })
     await flushPromises()
 

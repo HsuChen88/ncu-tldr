@@ -1,18 +1,20 @@
 <script setup lang="ts">
 import type { WishCourse } from '@/types'
 // WishingWell 元件 - 許願池側邊欄
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, shallowRef } from 'vue'
+import { RouterLink } from 'vue-router'
 import wishingWellImg from '@/assets/wishing_well_spritual_no_bg.png'
 import { useWishStore } from '@/stores/useWishStore'
 import WishingWellFormToast from './WishingWellFormToast.vue'
+import WishRankingList from './WishRankingList.vue'
 
 const emit = defineEmits<{
   selectCourse: [course: WishCourse]
 }>()
 
 const wishStore = useWishStore()
-const hoveredItem = ref<number | null>(null)
-const showWishForm = ref(false)
+const showWishForm = shallowRef(false)
+const previewWishes = computed(() => wishStore.sortedWishes.slice(0, 5))
 
 function handleSelectCourse(course: WishCourse) {
   emit('selectCourse', course)
@@ -39,23 +41,15 @@ onMounted(async () => {
       </header>
 
       <div class="wishing-well__body">
-        <ul class="wishing-well__list">
-          <li
-            v-for="(course, index) in wishStore.sortedWishes"
-            :key="course.courseId"
-            class="wishing-well__item"
-            :class="{ 'wishing-well__item--hovered': hoveredItem === course.courseId }"
-            @mouseenter="hoveredItem = course.courseId"
-            @mouseleave="hoveredItem = null"
-            @click="handleSelectCourse(course)"
-          >
-            <span class="wishing-well__number">{{ index + 1 }}.</span>
-            <div class="wishing-well__course-info">
-              <span class="wishing-well__course-name">{{ course.title }}</span>
-              <span class="wishing-well__votes">({{ course.voteCount }} 人)</span>
-            </div>
-          </li>
-        </ul>
+        <WishRankingList
+          :wishes="previewWishes"
+          compact
+          @select-course="handleSelectCourse"
+        />
+
+        <RouterLink :to="{ name: 'wishlist' }" class="wishing-well__ranking-link">
+          查看完整排行
+        </RouterLink>
 
         <button
           type="button"
@@ -146,54 +140,24 @@ onMounted(async () => {
   gap: var(--spacing-lg);
 }
 
-.wishing-well__list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--spacing-md);
-  margin-bottom: 0;
-}
-
-.wishing-well__item {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--spacing-sm);
-  padding: var(--spacing-sm) var(--spacing-md);
-  border-radius: var(--radius-md);
-  cursor: pointer;
-  transition: all var(--transition-fast);
-  margin-left: calc(var(--spacing-sm) * -1);
-  margin-right: calc(var(--spacing-sm) * -1);
-}
-
-.wishing-well__item:hover,
-.wishing-well__item--hovered {
-  background: rgba(255, 255, 255, 0.6);
-}
-
-.wishing-well__number {
+.wishing-well__ranking-link {
+  align-self: center;
+  color: var(--color-text-secondary);
   font-size: var(--font-size-sm);
   font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  transition: color var(--transition-fast);
+}
+
+.wishing-well__ranking-link:hover {
   color: var(--color-accent-primary);
-  min-width: 20px;
 }
 
-.wishing-well__course-info {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--spacing-xs);
-  line-height: 1.4;
-}
-
-.wishing-well__course-name {
-  font-size: var(--font-size-sm);
-  font-weight: 600;
-  color: var(--color-text-primary);
-}
-
-.wishing-well__votes {
-  font-size: var(--font-size-xs);
-  color: var(--color-text-muted);
+.wishing-well__ranking-link:focus-visible {
+  border-radius: var(--radius-sm);
+  outline: 3px solid rgba(127, 169, 184, 0.45);
+  outline-offset: 3px;
 }
 
 .wishing-well__add-btn {
@@ -273,9 +237,14 @@ onMounted(async () => {
     gap: var(--spacing-md);
   }
 
-  .wishing-well__list {
+  .wishing-well__body > :first-child {
     flex: 1 1 auto;
     min-width: 0;
+  }
+
+  .wishing-well__ranking-link {
+    align-self: center;
+    white-space: nowrap;
   }
 
   .wishing-well__add-btn {

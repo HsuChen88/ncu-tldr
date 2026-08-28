@@ -2,6 +2,7 @@ import { mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { describe, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
+import { createMemoryHistory, createRouter } from 'vue-router'
 import { mockWishList } from '@/mock/wishList'
 import { useWishStore } from '@/stores/useWishStore'
 import WishingWell from '../WishingWell.vue'
@@ -31,9 +32,16 @@ vi.mock('@/stores/useCoursePairsStore', () => ({
 
 describe('wishingWell', () => {
   async function mountWishingWell() {
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [
+        { path: '/', component: { template: '<div />' } },
+        { path: '/wishlist', name: 'wishlist', component: { template: '<div />' } },
+      ],
+    })
     const wrapper = mount(WishingWell, {
       global: {
-        plugins: [createPinia()],
+        plugins: [createPinia(), router],
       },
     })
     await nextTick()
@@ -47,45 +55,42 @@ describe('wishingWell', () => {
 
   it('renders wish list items', async () => {
     const wrapper = await mountWishingWell()
-    const items = wrapper.findAll('.wishing-well__item')
+    const items = wrapper.findAll('.wish-ranking__item')
     expect(items.length).toBeGreaterThan(0)
   })
 
   it('renders course titles and vote counts', async () => {
     const wrapper = await mountWishingWell()
-    const items = wrapper.findAll('.wishing-well__item')
+    const items = wrapper.findAll('.wish-ranking__item')
     items.forEach((item) => {
-      expect(item.find('.wishing-well__course-name').exists()).toBe(true)
-      expect(item.find('.wishing-well__votes').exists()).toBe(true)
+      expect(item.find('.wish-ranking__title').exists()).toBe(true)
+      expect(item.find('.wish-ranking__votes').exists()).toBe(true)
     })
   })
 
   it('renders item numbers', async () => {
     const wrapper = await mountWishingWell()
-    const numbers = wrapper.findAll('.wishing-well__number')
+    const numbers = wrapper.findAll('.wish-ranking__number')
     numbers.forEach((num, idx) => {
-      expect(num.text()).toBe(`${idx + 1}.`)
+      expect(num.text()).toBe(`${idx + 1}`)
     })
   })
 
-  it('applies hover class on mouseenter', async () => {
+  it('limits the home preview to five wishes', async () => {
     const wrapper = await mountWishingWell()
-    const firstItem = wrapper.find('.wishing-well__item')
-    await firstItem.trigger('mouseenter')
-    expect(firstItem.classes()).toContain('wishing-well__item--hovered')
+    expect(wrapper.findAll('.wish-ranking__item')).toHaveLength(5)
   })
 
-  it('removes hover class on mouseleave', async () => {
+  it('links to the complete ranking page', async () => {
     const wrapper = await mountWishingWell()
-    const firstItem = wrapper.find('.wishing-well__item')
-    await firstItem.trigger('mouseenter')
-    await firstItem.trigger('mouseleave')
-    expect(firstItem.classes()).not.toContain('wishing-well__item--hovered')
+    const link = wrapper.get('.wishing-well__ranking-link')
+    expect(link.text()).toBe('查看完整排行')
+    expect(link.attributes('href')).toBe('/wishlist')
   })
 
   it('emits select-course event when item is clicked', async () => {
     const wrapper = await mountWishingWell()
-    const firstItem = wrapper.find('.wishing-well__item')
+    const firstItem = wrapper.find('.wish-ranking__course')
     await firstItem.trigger('click')
     expect(wrapper.emitted('selectCourse')).toBeTruthy()
   })
@@ -105,16 +110,22 @@ describe('wishingWell', () => {
 
   it('adds a new wish item after voting', async () => {
     const pinia = createPinia()
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [
+        { path: '/', component: { template: '<div />' } },
+        { path: '/wishlist', name: 'wishlist', component: { template: '<div />' } },
+      ],
+    })
     const wrapper = mount(WishingWell, {
       global: {
-        plugins: [pinia],
+        plugins: [pinia, router],
       },
     })
     await nextTick()
     await vi.waitFor(() => {
-      expect(wrapper.findAll('.wishing-well__item').length).toBe(mockWishList.length)
+      expect(wrapper.findAll('.wish-ranking__item').length).toBe(mockWishList.length)
     }, { timeout: 2000 })
-    const originalItemCount = wrapper.findAll('.wishing-well__item').length
 
     setActivePinia(pinia)
     const wishStore = useWishStore()
@@ -124,9 +135,9 @@ describe('wishingWell', () => {
     ]
     await nextTick()
 
-    const items = wrapper.findAll('.wishing-well__item')
-    expect(items.length).toBe(originalItemCount + 1)
-    expect(wrapper.text()).toContain('雲端原生應用')
+    const items = wrapper.findAll('.wish-ranking__item')
+    expect(items).toHaveLength(5)
+    expect(wrapper.text()).not.toContain('雲端原生應用')
   })
 
   it('renders background cards for stacking effect', async () => {
