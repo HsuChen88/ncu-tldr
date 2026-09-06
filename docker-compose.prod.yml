@@ -1,19 +1,36 @@
 name: ncu-tldr-prod
+
+# LEGACY / 尚不可部署：本檔仍是待替換的舊正式環境設定。
+# 目標為獨立 Compose + RELEASE_SHA，重構方向見 AGENTS.md。
+# 下方 bootstrap image reference 無效；此檔只暫留到新的正式 Compose 落地，禁止使用。
 services:
   db:
-    image: postgres:18-alpine
+    image: postgres:18-alpine@sha256:d3e1620b530c944afa6e887d22eb899824da68e19c52024bf98f5220c88a65b2
     restart: unless-stopped
 
+  # One-shot migration gate:
+  # 失敗時 backend / worker 不會啟動，整個部署中止。
+  migrate:
+    image: ghcr.io/hsuchen88/ncu-tldr-backend:v0.0.0-bootstrap@sha256:0000000000000000000000000000000000000000000000000000000000000000
+    pull_policy: always
+    env_file:
+      - ./.env
+    command: ["alembic", "upgrade", "head"]
+    restart: "no"
+    depends_on:
+      db:
+        condition: service_healthy
+
   frontend:
-    build:
-      dockerfile: Dockerfile
-      target: prod
+    build: !reset null
+    image: ghcr.io/hsuchen88/ncu-tldr-frontend:v0.0.0-bootstrap@sha256:0000000000000000000000000000000000000000000000000000000000000000
+    pull_policy: always
     restart: unless-stopped
     ports:
       - "80:8080"
 
   redis:
-    image: redis:7-alpine
+    image: redis:7-alpine@sha256:ff02b58f971e7d7d156a1267e283fcbbeee91773b6aa36c49dac28ecfe28eadf
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
@@ -22,16 +39,18 @@ services:
       retries: 10
 
   backend:
-    build:
-      dockerfile: Dockerfile
-      target: prod
+    build: !reset null
+    image: ghcr.io/hsuchen88/ncu-tldr-backend:v0.0.0-bootstrap@sha256:0000000000000000000000000000000000000000000000000000000000000000
+    pull_policy: always
     restart: unless-stopped
     depends_on:
       redis:
         condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
 
   redisinsight:
-    image: redis/redisinsight:latest
+    image: redis/redisinsight:latest@sha256:b5e19ee240abef6edb435871b90ff8a210995422e8e018ab61c0339d318a1f84
     restart: unless-stopped
     ports:
       - "127.0.0.1:5540:5540"
@@ -40,9 +59,9 @@ services:
         condition: service_healthy
 
   worker:
-    build:
-      dockerfile: Dockerfile
-      target: prod
+    build: !reset null
+    image: ghcr.io/hsuchen88/ncu-tldr-backend:v0.0.0-bootstrap@sha256:0000000000000000000000000000000000000000000000000000000000000000
+    pull_policy: always
     restart: unless-stopped
     command: ["arq", "worker.WorkerSettings"]
     depends_on:
@@ -50,3 +69,5 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
