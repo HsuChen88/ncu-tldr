@@ -1,4 +1,4 @@
-FROM node:22-alpine AS base
+FROM node:22-alpine@sha256:c610fcdfb1d5b4740dd70c284ed3cb16bb857e0f7166196e36a5501df7a3aa32 AS base
 
 WORKDIR /app/
 
@@ -29,7 +29,7 @@ COPY . ./
 RUN pnpm run build
 
 
-FROM nginxinc/nginx-unprivileged:alpine-slim AS prod
+FROM nginxinc/nginx-unprivileged:alpine-slim@sha256:021f32b23e2bfc8610ccdec499b709625dcee1369884d7a51bd8a23a3accb301 AS prod
 
 COPY --chown=nginx:nginx nginx.conf /etc/nginx/conf.d/default.conf
 

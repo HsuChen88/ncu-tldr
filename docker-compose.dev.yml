@@ -2,7 +2,10 @@ name: ncu-tldr-dev
 services:
   db:
     container_name: ncu-tldr-dev-db
-    image: postgres:18
+    # 與 docker-compose.prod.yml / .github/workflows/ci.yml 使用完全相同的 ref。
+    # ⚠️ 從 postgres:18(debian) 換成 18-alpine 後，舊的 pgdata volume 不可沿用，
+    #    需由開發者確認資料可捨棄後，以 down -v 重建。
+    image: postgres:18-alpine@sha256:d3e1620b530c944afa6e887d22eb899824da68e19c52024bf98f5220c88a65b2
     ports:
       - "5432:5432"
     environment:
@@ -42,7 +45,8 @@ services:
 
   redis:
     container_name: ncu-tldr-dev-redis
-    image: redis:7-alpine
+    # digest 與 base docker-compose.yml 同一份 ref
+    image: redis:7-alpine@sha256:ff02b58f971e7d7d156a1267e283fcbbeee91773b6aa36c49dac28ecfe28eadf
     ports:
       - "6379:6379"
     healthcheck:
@@ -83,7 +87,8 @@ services:
           target: /app/alembic.ini
 
   redisinsight:
-    image: redis/redisinsight:latest
+    # digest 與 base docker-compose.yml 同一份 ref
+    image: redis/redisinsight:latest@sha256:b5e19ee240abef6edb435871b90ff8a210995422e8e018ab61c0339d318a1f84
     container_name: ncu-tldr-dev-redisinsight
     ports:
       - "5540:5540"
