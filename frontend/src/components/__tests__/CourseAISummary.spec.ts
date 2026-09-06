@@ -131,4 +131,28 @@ describe('courseAISummary', () => {
     })
     expect(wrapper.emitted('submitReview')).toBeTruthy()
   })
+
+  it('forwards partially rated payloads without turning null into 0', async () => {
+    const wrapper = mount(CourseAISummary, {
+      props: { summary: mockSummary, courseName: '資料結構' },
+    })
+    await wrapper.get('.ai-summary__action-btn').trigger('click')
+    const form = wrapper.findComponent(CourseReviewForm)
+
+    // 使用者只評了「收穫」，其餘三項未評分
+    form.vm.$emit('submit', {
+      semester: '114-1',
+      title: '[114-1] 資料結構',
+      content: '只評了一項',
+      ratings: { gain: 5, highScore: null, easiness: null, teacherStyle: null },
+      weeklyHours: null,
+      textbook: null,
+    })
+
+    const emitted = wrapper.emitted('submitReview')
+    expect(emitted).toBeTruthy()
+    expect(emitted![0][0]).toMatchObject({
+      ratings: { gain: 5, highScore: null, easiness: null, teacherStyle: null },
+    })
+  })
 })

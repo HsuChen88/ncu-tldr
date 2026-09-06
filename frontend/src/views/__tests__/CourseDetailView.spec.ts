@@ -3,6 +3,7 @@ import { createPinia } from 'pinia'
 import { describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import CourseDetail from '@/components/CourseDetail.vue'
+import { useCourseStore } from '@/stores/useCourseStore'
 import CourseDetailView from '../CourseDetailView.vue'
 import HomeView from '../HomeView.vue'
 
@@ -16,6 +17,7 @@ vi.mock('@/api/courses', () => ({
         teacher: '王大明',
         tags: ['必修'],
         ratings: { gain: 4.5, highScore: 4, easiness: 3, teacherStyle: 4.5 },
+        summary: { reviewCount: 1, gradingItems: [] },
       })
     }
     if (id === 2) {
@@ -32,7 +34,20 @@ vi.mock('@/api/courses', () => ({
 
 vi.mock('@/api/reviews', () => ({
   getReviews: vi.fn().mockResolvedValue([]),
-  createReview: vi.fn(),
+  createReview: vi.fn().mockResolvedValue({
+    id: 10,
+    user: '匿名',
+    title: '[114-1] 演算法',
+    content: '只評了一項',
+    date: '2026-09-01',
+    likes: 0,
+    dislikes: 0,
+    ratings: { gain: 5, highScore: null, easiness: null, teacherStyle: null },
+  }),
+}))
+
+vi.mock('@/stores/useAuthStore', () => ({
+  useAuthStore: () => ({ isLoggedIn: true }),
 }))
 
 vi.mock('@/api/comments', () => ({
@@ -99,6 +114,45 @@ describe('courseDetailView', () => {
     if (courseDetail.exists()) {
       expect(courseDetail.props('course')?.id).toBe(2)
     }
+  })
+
+  it('leaves unrated fields out of the optimistic average', async () => {
+    const router = createRouterMock('/course/1')
+    await router.isReady()
+
+    const pinia = createPinia()
+    const wrapper = mount(CourseDetailView, {
+      global: { plugins: [router, pinia] },
+    })
+    await flushPromises()
+
+    const courseStore = useCourseStore()
+    expect(courseStore.selectedCourse?.ratings).toEqual({
+      gain: 4.5,
+      highScore: 4,
+      easiness: 3,
+      teacherStyle: 4.5,
+    })
+
+    // 只評「收穫」5 分，其餘三項未評分
+    wrapper.findComponent(CourseDetail).vm.$emit('submitReview', {
+      semester: '114-1',
+      title: '[114-1] 演算法',
+      content: '只評了一項',
+      ratings: { gain: 5, highScore: null, easiness: null, teacherStyle: null },
+      weeklyHours: null,
+      textbook: null,
+    })
+    await flushPromises()
+
+    // 有評分的項目照常併入：(4.5 * 1 + 5) / 2 = 4.75
+    // 未評分的三項維持原平均；若把 null 當 0，會分別掉到 2、1.5、2.25
+    expect(courseStore.selectedCourse?.ratings).toEqual({
+      gain: 4.75,
+      highScore: 4,
+      easiness: 3,
+      teacherStyle: 4.5,
+    })
   })
 
   it('handles string course id from route', async () => {

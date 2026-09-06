@@ -1,9 +1,5 @@
-import type { CourseComment, CourseRatings } from '@/types'
+import type { CourseComment, ReviewRatings } from '@/types'
 import { request } from './client'
-
-export type ReviewRatingsInput = {
-  [Key in keyof CourseRatings]: CourseRatings[Key] | null
-}
 
 interface RawReview {
   id: number
@@ -17,21 +13,25 @@ interface RawReview {
   parentId: number | null
   isDeleted?: boolean
   canDelete?: boolean
-  ratings: ReviewRatingsInput | null
+  ratings: ReviewRatings | null
   semester: string | null
   weeklyHours: number | null
   textbook: string | null
 }
 
-function normalizeRatings(ratings: ReviewRatingsInput | null): CourseRatings | undefined {
+/**
+ * 後端逐項可回 null（未評分），一律保留 null，不可折成 0。
+ * 缺欄位視同未評分。整個 ratings 為 null 時回 undefined，代表這則評價沒有評分。
+ */
+function normalizeRatings(ratings: ReviewRatings | null): ReviewRatings | undefined {
   if (!ratings)
     return undefined
 
   return {
-    gain: ratings.gain ?? 0,
-    highScore: ratings.highScore ?? 0,
-    easiness: ratings.easiness ?? 0,
-    teacherStyle: ratings.teacherStyle ?? 0,
+    gain: ratings.gain ?? null,
+    highScore: ratings.highScore ?? null,
+    easiness: ratings.easiness ?? null,
+    teacherStyle: ratings.teacherStyle ?? null,
   }
 }
 
@@ -58,7 +58,7 @@ export interface SubmitReviewInput {
   semester: string
   title: string
   content: string | null
-  ratings: ReviewRatingsInput | null
+  ratings: ReviewRatings | null
   weeklyHours: number | null
   textbook: string | null
 }

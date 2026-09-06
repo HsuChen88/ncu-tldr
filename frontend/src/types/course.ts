@@ -24,6 +24,18 @@ export interface CourseRatings {
   teacherStyle: number
 }
 
+/**
+ * 單則評價的評分。
+ *
+ * 每一項可獨立為 `null`，代表使用者「未評分」，與「評 0 分」語意不同：
+ * 表單以 null 表示未評（見 CourseReviewForm），後端 RatingsIn / RatingsOut
+ * 也是逐項 nullable。不得在任何邊界把 null 折成 0，那會讓未評分項目
+ * 被算進平均分數。課程層級的彙總平均才使用 CourseRatings。
+ */
+export type ReviewRatings = {
+  [Key in keyof CourseRatings]: CourseRatings[Key] | null
+}
+
 export interface GradingItem {
   /** 配分名稱 (e.g. 作業、期中、期末) */
   label: string
@@ -72,8 +84,8 @@ export interface CourseComment {
   isDeleted?: boolean
   /** 目前登入者是否可刪除 */
   canDelete?: boolean
-  /** 評分資訊（可選，用於本地即時重算） */
-  ratings?: CourseRatings
+  /** 評分資訊（可選，用於本地即時重算；逐項可為 null＝未評分） */
+  ratings?: ReviewRatings
   /** 平均每週額外投入時間（小時） */
   weeklyHours?: number | null
   /** 上課教科書 */

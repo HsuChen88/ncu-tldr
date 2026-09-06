@@ -61,16 +61,17 @@ async function reactReview(reaction: 'like' | 'dislike') {
   }
 }
 
-const ratingEntries = computed(() => {
-  if (!props.review.ratings)
-    return []
+const ratingEntries = computed<{ label: string, value: number }[]>(() => {
   const r = props.review.ratings
+  if (!r)
+    return []
+  // null = 未評分，不顯示；其餘照原本規則略過 0 分。
   return [
     { label: '收穫', value: r.gain },
     { label: '分數', value: r.highScore },
     { label: '輕鬆', value: r.easiness },
     { label: '風格', value: r.teacherStyle },
-  ].filter(e => e.value > 0)
+  ].filter((e): e is { label: string, value: number } => e.value !== null && e.value > 0)
 })
 
 const extraEntries = computed(() => {

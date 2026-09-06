@@ -62,6 +62,27 @@ describe('reviewCard', () => {
     expect(wrapper.find('.rc__ratings').exists()).toBe(false)
   })
 
+  it('shows only the rated fields when a review is partially rated', () => {
+    const partial: CourseComment = {
+      ...mockReview,
+      ratings: { gain: 5, highScore: null, easiness: null, teacherStyle: null },
+    }
+    const wrapper = mountCard(partial)
+    const badges = wrapper.findAll('.rc__rating-badge')
+    expect(badges).toHaveLength(1)
+    expect(badges[0].text()).toContain('收穫')
+    expect(wrapper.text()).not.toContain('分數')
+  })
+
+  it('does not render rating badges when nothing was rated', () => {
+    const unrated: CourseComment = {
+      ...mockReview,
+      ratings: { gain: null, highScore: null, easiness: null, teacherStyle: null },
+    }
+    const wrapper = mountCard(unrated)
+    expect(wrapper.find('.rc__ratings').exists()).toBe(false)
+  })
+
   it('renders extra info badges (weeklyHours, textbook)', () => {
     const wrapper = mountCard()
     expect(wrapper.text()).toContain('每週 4 小時')

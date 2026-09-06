@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { SubmitReviewInput } from '@/api/reviews'
 import type { Course, CourseComment, TimeSlot } from '@/types'
 import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
@@ -22,21 +23,7 @@ const emit = defineEmits<{
   reply: [{ parentId: number, content: string }]
   deleteComment: [{ commentId: number }]
   submitComment: [{ content: string }]
-  submitReview: [
-    payload: {
-      semester: string
-      title: string
-      content: string | null
-      ratings: {
-        gain: number
-        highScore: number
-        easiness: number
-        teacherStyle: number
-      } | null
-      weeklyHours: number | null
-      textbook: string | null
-    },
-  ]
+  submitReview: [payload: SubmitReviewInput]
 }>()
 
 const router = useRouter()
@@ -74,19 +61,7 @@ function handleSubmitComment(payload: { content: string }) {
   emit('submitComment', payload)
 }
 
-function handleSubmitReview(payload: {
-  semester: string
-  title: string
-  content: string | null
-  ratings: {
-    gain: number
-    highScore: number
-    easiness: number
-    teacherStyle: number
-  } | null
-  weeklyHours: number | null
-  textbook: string | null
-}) {
+function handleSubmitReview(payload: SubmitReviewInput) {
   emit('submitReview', payload)
 }
 </script>

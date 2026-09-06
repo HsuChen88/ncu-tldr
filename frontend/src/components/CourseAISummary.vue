@@ -12,36 +12,14 @@ defineProps<{
 
 const emit = defineEmits<{
   openReviews: []
-  submitReview: [
-    payload: {
-      semester: string
-      title: string
-      content: string | null
-      ratings: {
-        gain: number
-        highScore: number
-        easiness: number
-        teacherStyle: number
-      } | null
-      weeklyHours: number | null
-      textbook: string | null
-    },
-  ]
+  submitReview: [payload: SubmitReviewInput]
 }>()
 
 const showReviewForm = ref(false)
 
+// 純轉發：未評分的項目必須以 null 抵達 API，不可在這裡折成 0。
 function handleSubmitReview(payload: SubmitReviewInput) {
-  const ratings = payload.ratings
-    ? {
-        gain: payload.ratings.gain ?? 0,
-        highScore: payload.ratings.highScore ?? 0,
-        easiness: payload.ratings.easiness ?? 0,
-        teacherStyle: payload.ratings.teacherStyle ?? 0,
-      }
-    : null
-
-  emit('submitReview', { ...payload, ratings })
+  emit('submitReview', payload)
 }
 </script>
 

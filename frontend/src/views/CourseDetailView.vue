@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type { SubmitReviewInput } from '@/api/reviews'
+import type { CourseRatings } from '@/types'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import CourseDetail from '@/components/CourseDetail.vue'
@@ -57,32 +59,30 @@ async function handleSubmitComment(payload: { content: string }) {
   await commentStore.addReply(courseId.value, { content: payload.content })
 }
 
-async function handleSubmitReview(payload: {
-  semester: string
-  title: string
-  content: string | null
-  ratings: {
-    gain: number
-    highScore: number
-    easiness: number
-    teacherStyle: number
-  } | null
-  weeklyHours: number | null
-  textbook: string | null
-}) {
+async function handleSubmitReview(payload: SubmitReviewInput) {
   if (!courseStore.selectedCourse)
     return
   const selected = courseStore.selectedCourse
   if (payload.ratings) {
     const reviewCount = selected.summary?.reviewCount ?? 0
-    const nextCount = reviewCount + 1
-    const nextRatings = {
-      gain: Number(((((selected.ratings?.gain ?? 0) * reviewCount) + payload.ratings.gain) / nextCount).toFixed(2)),
-      highScore: Number(((((selected.ratings?.highScore ?? 0) * reviewCount) + payload.ratings.highScore) / nextCount).toFixed(2)),
-      easiness: Number(((((selected.ratings?.easiness ?? 0) * reviewCount) + payload.ratings.easiness) / nextCount).toFixed(2)),
-      teacherStyle: Number(((((selected.ratings?.teacherStyle ?? 0) * reviewCount) + payload.ratings.teacherStyle) / nextCount).toFixed(2)),
+    const submitted = payload.ratings
+
+    // 樂觀更新：只把「這次真的有評分」的項目併入平均。
+    // 未評分項目維持原平均，否則 null 會被當成 0 拉低分數。
+    const foldRating = (field: keyof CourseRatings): number => {
+      const current = selected.ratings?.[field] ?? 0
+      const value = submitted[field]
+      if (value === null)
+        return current
+      return Number((((current * reviewCount) + value) / (reviewCount + 1)).toFixed(2))
     }
-    courseStore.applyReviewRatings(courseId.value, nextRatings)
+
+    courseStore.applyReviewRatings(courseId.value, {
+      gain: foldRating('gain'),
+      highScore: foldRating('highScore'),
+      easiness: foldRating('easiness'),
+      teacherStyle: foldRating('teacherStyle'),
+    })
   }
   await reviewStore.submitReview(courseId.value, {
     semester: payload.semester,
