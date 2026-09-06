@@ -5,15 +5,18 @@ Revises: b5c6d7e8f9a0
 Create Date: 2026-05-01
 
 Note:
-    與 v5 相同，CREATE INDEX CONCURRENTLY 必須在 autocommit_block 內執行，
-    中途失敗會殘留 invalid index 且 alembic_version 不會前進。
-    因此全部改用 IF NOT EXISTS / IF EXISTS，使本 migration 可重跑。
-    重跑前須查 pg_index.indisvalid，且只移除已確認為 invalid 的索引；原則見 AGENTS.md。
+    CREATE INDEX CONCURRENTLY 無法在交易中執行，因此必須包在 autocommit_block 內。
+    非交易式的副作用是：中途失敗會殘留 invalid index，而 alembic_version 不會前進。
+    IF NOT EXISTS 本身不足以修復——它會把 invalid index 當成「已存在」而靜默跳過，
+    讓 migration 前進卻留下永遠用不到的索引。因此建立前先查 pg_index.indisvalid，
+    只移除已確認 invalid 的同名索引，建立後再確認新索引為 valid。原則見 AGENTS.md。
 """
 
 from typing import Sequence, Union
 
 from alembic import op
+
+from app.db.index_ops import create_index_concurrently
 
 revision: str = "f1a2b3c4d5e6"
 down_revision: Union[str, Sequence[str], None] = "b5c6d7e8f9a0"
@@ -27,25 +30,35 @@ def upgrade() -> None:
     op.execute("CREATE EXTENSION IF NOT EXISTS pg_trgm")
 
     with op.get_context().autocommit_block():
-        op.execute(
+        create_index_concurrently(
+            op.get_bind(),
+            "idx_courses_title_trgm",
             'CREATE INDEX CONCURRENTLY IF NOT EXISTS "idx_courses_title_trgm" '
-            'ON "courses" USING gin ("title" gin_trgm_ops)'
+            'ON "courses" USING gin ("title" gin_trgm_ops)',
         )
-        op.execute(
+        create_index_concurrently(
+            op.get_bind(),
+            "idx_teachers_name_trgm",
             'CREATE INDEX CONCURRENTLY IF NOT EXISTS "idx_teachers_name_trgm" '
-            'ON "teachers" USING gin ("name" gin_trgm_ops)'
+            'ON "teachers" USING gin ("name" gin_trgm_ops)',
         )
-        op.execute(
+        create_index_concurrently(
+            op.get_bind(),
+            "idx_departments_name_trgm",
             'CREATE INDEX CONCURRENTLY IF NOT EXISTS "idx_departments_name_trgm" '
-            'ON "departments" USING gin ("name" gin_trgm_ops)'
+            'ON "departments" USING gin ("name" gin_trgm_ops)',
         )
-        op.execute(
+        create_index_concurrently(
+            op.get_bind(),
+            "idx_colleges_name_trgm",
             'CREATE INDEX CONCURRENTLY IF NOT EXISTS "idx_colleges_name_trgm" '
-            'ON "colleges" USING gin ("name" gin_trgm_ops)'
+            'ON "colleges" USING gin ("name" gin_trgm_ops)',
         )
-        op.execute(
+        create_index_concurrently(
+            op.get_bind(),
+            "idx_courses_class_no_trgm",
             'CREATE INDEX CONCURRENTLY IF NOT EXISTS "idx_courses_class_no_trgm" '
-            'ON "courses" USING gin ("class_no" gin_trgm_ops)'
+            'ON "courses" USING gin ("class_no" gin_trgm_ops)',
         )
 
 
