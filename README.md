@@ -1,182 +1,97 @@
-# 🎓 NCU-TLDR (中大課程評價平台)
+# NCU-TLDR
 
-[![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-blue.svg)](https://www.gnu.org/licenses/agpl-3.0)
-![Vue3](https://img.shields.io/badge/Frontend-Vue3-4fc08d?style=flat&logo=vue.js)
-![Vite](https://img.shields.io/badge/Build-Vite-646CFF?style=flat&logo=vite)
-![Python](https://img.shields.io/badge/Backend-Python-3776AB?style=flat&logo=python)
-![FastAPI](https://img.shields.io/badge/Framework-FastAPI-005571?style=flat&logo=fastapi)
+NCU-TLDR 是中央大學課程評價與資訊整理平台，目前處於產品驗證與快速迭代階段。
 
-## 🌟 核心理念
+核心目標是讓學生快速找到可理解、可比較的課程資訊，並透過校內信箱驗證維持內容品質。
+AI 摘要將在背景整理評論；摘要是輔助資訊，不取代原始評價。
 
-本專案旨在解決選課時「評價散亂」與「資訊不對稱」的痛點。我們相信評價應該是**匿名、真實且具建設性**的。
+## 技術組成
 
-- **🔒 絕對匿名**：對外完全隱藏身分，僅限校內學生驗證存取。
-- **🤖 AI 摘要**：利用大語言模型將數百則評論濃縮成精簡的課程懶人包。
-- **⚖️ 權重機制**：引入動態可信度演算法，優質評論自動獲得更高影響力。
-- **⚡ 極簡填寫**：隨意輸入心得，AI 自動幫你分類標籤與結構化。
+| 領域 | 技術 |
+| --- | --- |
+| Frontend | Vue 3、TypeScript、Vite、Pinia、Vue Router |
+| Backend | FastAPI、SQLAlchemy、Alembic |
+| Database | PostgreSQL |
+| Background jobs | Redis、ARQ worker |
+| Testing | Vitest、Vue Test Utils、pytest |
+| Packaging | pnpm、uv、Docker Compose |
 
-## ✨ 重點功能
+程式維持模組化單體。瀏覽器一律透過同源 `/api/v1/*` 呼叫後端；Redis 只負責背景任務傳遞，
+AI 任務的狀態、結果與恢復資訊必須保存於 PostgreSQL。
 
-- **AI 課程小卡**：主頁快速顯示星等、甜涼度與 AI 自動生成的 `#Hashtag`。
-- **可信度加權系統**：星等計算並非簡單平均，而是根據使用者過往貢獻度進行加權。
-- **倖存者偏差提示**：透明顯示評價覆蓋率，讓使用者知道資訊的代表性。
-- **身分牆**：整合學校信箱驗證，確保只有真正的在校生能參與討論。
+## 重構狀態
 
-## 🛠️ 技術架構
+本專案正在簡化開發與正式部署流程。根目錄 [AGENTS.md](./AGENTS.md) 是目前架構決策與工程流程的
+權威來源。
 
-本專案採用 **Monorepo** 架構進行管理，前後端分離設計。
+舊 release workflow 已移除；`docker-compose.prod.yml` 仍是待替換的過渡檔，包含無效的
+bootstrap image reference，**目前不得視為可用的正式部署方式**。新的目標是以通過 CI 的
+`main` commit SHA 建置、部署與回滾，不由 workflow 回寫 repository。
 
-| 領域 | 技術選型 | 說明 |
-| :--- | :--- | :--- |
-| **Frontend** | Vue 3 (Composition API) | 使用 setup 語法糖，配合 TypeScript 開發 |
-| **Build Tool** | Vite | 極速的開發伺服器與建置工具 |
-| **Styling** | CSS Variables | 原生 CSS 變數實現響應式與主題管理 |
-| **Backend** | Python (FastAPI) | *開發中* - 高性能異步 Web 框架 |
-| **Database** | PostgreSQL | *規劃中* - 關聯式資料庫 |
-| **Testing** | Vitest | 單元測試與元件測試 |
-
-## 📂 目錄架構
+## Repository
 
 ```text
-NCU-TLDR/
-├── backend/                  # 後端應用程式 (Python/FastAPI)
-│   ├── app/                  # API、服務、資料存取與模型
-│   ├── main.py               # 應用程式入口
-│   ├── pyproject.toml        # Python 專案與工具設定
-│   └── uv.lock               # Python 鎖定依賴
-├── frontend/                 # 前端應用程式 (Vue 3 + Vite)
-│   ├── public/               # 公共靜態資源
-│   ├── src/                  # 原始碼目錄
-│   │   ├── components/       # Vue 共用元件 (CourseCard, NavBar...)
-│   │   ├── views/            # 頁面視圖 (HomeView, CourseDetailView)
-│   │   ├── router/           # 路由設定
-│   │   ├── types/            # TypeScript 型別定義
-│   │   ├── mock/             # 開發用模擬資料
-│   │   ├── assets/           # 靜態資源 (圖片、圖示)
-│   │   └── style.css         # 全域樣式定義
-│   ├── index.html            # 應用程式入口點
-│   └── vite.config.ts        # Vite 設定檔
-├── docs/                     # 專案文件
-│   ├── configuration-audit.md # 配置審視、風險與改善清單
-│   └── database_design.md    # 資料庫設計文件
-├── docker-compose.yml        # Docker 開發環境（db + backend + frontend）
-├── docker-compose.dev.yml    # 選用：前端 hot reload 進階設定
-├── docker-compose.prod.yml   # 生產環境覆寫（日後使用）
-├── .dockerignore             # Docker build context 忽略規則
-├── package.json              # 根目錄自動化指令與 Git hooks
-└── README.md                 # 專案說明文件
+ncu-tldr/
+├── backend/                 FastAPI、資料模型、Alembic、ARQ worker
+├── frontend/                Vue SPA
+├── docs/
+│   └── database_design.md   現行資料庫結構
+├── AGENTS.md                架構、開發與交付準則
+├── docker-compose.yml       目前共用 Compose 設定（重構過渡中）
+├── docker-compose.dev.yml   目前開發環境設定（重構過渡中）
+└── docker-compose.prod.yml  舊正式設定，尚不可部署
 ```
 
-## 🚀 快速上手
+## 目前可用的本機啟動方式
 
-### 環境需求
+環境需求：Docker Compose 2.22+、Node.js 20+、pnpm 9+、Python 3.12+、uv。
 
-- **docker compose**: v2.22.0+ (支援 `watch` 功能)
-- **node**: v20+
-- **python**: v3.12+
-- **pnpm**: v9+
-- **uv**: v0.9+
+```bash
+git clone https://github.com/HsuChen88/ncu-tldr.git
+cd ncu-tldr
+cp .env.example .env
+# 編輯 .env，填入目前後端啟動所需的測試環境設定
+pnpm install
+pnpm run docker:dev:watch
+```
 
-### 開發配置
+目前後端啟動仍要求 SES 設定；在 console email backend 完成前，只能使用已輪替、最小權限的
+測試憑證。不要把正式憑證寫入 `.env.example`、提交版控或貼進 log。
 
-本專案已配置好完整的 **Docker** 環境，並支援 **Hot Reload**。
+服務啟動後執行 migration：
 
-1. **Clone 專案**
-    ```bash
-    git clone https://github.com/RogelioKG/ncu-tldr.git
-    cd ncu-tldr
-    ```
+```bash
+docker compose -f docker-compose.yml -f docker-compose.dev.yml --env-file .env \
+  exec -T backend alembic upgrade head
+```
 
-2. **啟動開發環境**
-    ```bash
-    cp .env.example .env
-    ```
-    請先修改 `.env` 中所有 `change-me-*` 值；正式環境不得沿用範例密鑰。
+- Frontend: <http://localhost:5173>
+- API docs: <http://localhost:8000/docs>
 
-    Email 驗證是所有環境的必要功能，因此 `AWS_ACCESS_KEY_ID`、`AWS_SECRET_ACCESS_KEY` 也不得留空；本機開發請使用可受控的 SES 測試帳號。
+上述方式是重構期間仍可執行的現況，不是最終開發體驗。目標是讓 Compose 只提供 PostgreSQL 與
+Redis，Vue、FastAPI、worker 直接在主機執行，並由根目錄提供單一 `dev` 與 `check` 指令。
 
-    ```bash
-    pnpm run docker:dev:watch
-    ```
+## 驗證
 
-3. **資料庫初始化**
-    ```
-    docker exec -it ncu-tldr-dev-backend alembic upgrade head
-    ```
+```bash
+pnpm run frontend:lint
+pnpm run frontend:test
+pnpm run frontend:build
+pnpm run backend:lint
+pnpm run backend:format
+pnpm run backend:test
+```
 
-4. **資料庫灌入資料**
-   ```bash
-   curl -i -X POST http://127.0.0.1:8000/api/v1/admin/sync -H "X-SYNC-SECRET-KEY: change-me-in-production" -H "Content-Type: application/json" -d "@backend/scripts/all.json"
-   ```
+後端測試需要測試用 PostgreSQL。提交前至少執行與修改範圍相關的檢查；CI 與本機入口會在後續
+重構中合併，避免維護重複流程。
 
-5. **開始開發**
-    - 前端：[http://localhost:5173](http://localhost:5173)
-    - 後端 API 文檔：[http://localhost:8000/docs](http://localhost:8000/docs)
+## 文件原則
 
-    瀏覽器端一律透過前端同源的 `/api/v1/*` 呼叫 API；Vite 開發伺服器與正式 Nginx 會透明轉送到 backend，不會改寫 API 版本。
+- 架構與交付決策：閱讀 [AGENTS.md](./AGENTS.md)。
+- 資料庫現況：閱讀 [docs/database_design.md](./docs/database_design.md)。
+- 精確行為以程式碼、migration 與可執行測試為準。
+- 尚未實作的命令或部署流程不得寫成已可使用的操作手冊。
 
-### 代碼品質
+## License
 
-1. **Linting**
-   - Check
-        ```bash
-        pnpm run frontend:lint
-        ```
-        ```bash
-        pnpm run backend:lint
-        ```
-   - Fix
-        ```bash
-        pnpm run frontend:lint:fix
-        ```
-        ```bash
-        pnpm run backend:lint:fix
-        ```
-
-2. **Formating**
-   - Check
-        ```bash
-        pnpm run backend:format
-        ```
-   - Fix
-        ```bash
-        pnpm run backend:format:fix
-        ```
-
-### Docker
-
-本專案採用 **Multi-stage Build** 與 **Compose Watch**。
-
-- 開發環境 (dev)
-    - 啟動 (hot reload)
-        ```bash
-        pnpm run docker:dev:watch
-        ```
-    - 關閉 (remove container)
-        ```bash
-        pnpm run docker:dev:down
-        ```
-
-- 正式環境 (prod)
-    - 啟動
-        ```bash
-        pnpm run docker:prod:up
-        ```
-    - 關閉 (remove container)
-        ```bash
-        pnpm run docker:prod:down
-        ```
-
-## 🤝 參與貢獻
-
-我們非常歡迎任何形式的貢獻！無論是回報 Bug、提出新功能建議，或是直接提交 PR。
-
-1. Fork 本專案
-2. 建立您的 Feature Branch (`git switch -c feature/AmazingFeature`)
-3. 提交您的修改 (`git commit -m 'Add some AmazingFeature'`)
-4. 推送到分支 (`git push origin feature/AmazingFeature`)
-5. 開啟 Pull Request
-
-## 📄 授權條款
-
-本專案採用 [AGPL-3.0 License](LICENSE) 授權。
+[AGPL-3.0](./LICENSE)

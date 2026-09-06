@@ -1,0 +1,4 @@
+# CI、部署 workflow 與 ownership 規則是高風險變更，交由 repository owner 審查。
+# CODEOWNERS 是否為 required review 由實際維護者人數決定；單一維護者階段不得為了
+# 自動發布而授予 bot 或 admin 額外的 main push bypass。
+/.github/ @HsuChen88
