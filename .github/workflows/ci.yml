@@ -1,0 +1,223 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+# 同一分支 / 同一 PR 的新 run 會取消尚未完成的舊 run
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  # backend 啟動所需的必填設定（app/config.py），CI 一律餵假值
+  JWT_SECRET_KEY: ci-dummy-jwt-secret-key
+  X_SYNC_SECRET_KEY: ci-dummy-x-sync-secret-key
+  AWS_ACCESS_KEY_ID: ci-dummy-access-key-id
+  AWS_SECRET_ACCESS_KEY: ci-dummy-secret-access-key
+  AWS_REGION: ap-southeast-1
+
+jobs:
+  # lint / test / build 共用一次 pnpm install，因此放在同一個 job
+  frontend:
+    name: frontend
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.0.10
+
+      - name: Setup Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: '20'
+          cache: 'pnpm'
+          cache-dependency-path: frontend/pnpm-lock.yaml
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: ESLint
+        run: pnpm lint
+
+      - name: Vitest
+        run: pnpm test:run
+
+      # pnpm build = vue-tsc -b && vite build，typecheck 與 production build 一次完成
+      - name: Production build
+        run: pnpm build
+
+  backend-lint:
+    name: backend-lint
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup uv
+        uses: astral-sh/setup-uv@20cfd1bf945f4377ade1205e4dbc17946fc9a30d # v10.0.1
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+
+      - name: Install dependencies
+        run: uv sync --frozen
+
+      - name: Ruff lint
+        run: uv run ruff check .
+
+      - name: Ruff format check
+        run: uv run ruff format --check .
+
+  backend-test:
+    name: backend-test
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    services:
+      postgres:
+        # DB 名稱必須是 ncu_tldr_test，對齊 backend/tests/conftest.py 硬編的 TEST_DATABASE_URL
+        image: postgres:18-alpine@sha256:d3e1620b530c944afa6e887d22eb899824da68e19c52024bf98f5220c88a65b2
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: ncu_tldr_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d ncu_tldr_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      # app/db/session.py 在 import 時就會建 engine，所以 DATABASE_URL 一定要有值
+      DATABASE_URL: postgresql+asyncpg://postgres:postgres@127.0.0.1:5432/ncu_tldr_test
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup uv
+        uses: astral-sh/setup-uv@20cfd1bf945f4377ade1205e4dbc17946fc9a30d # v10.0.1
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+
+      - name: Install dependencies
+        run: uv sync --frozen
+
+      - name: Run pytest
+        run: uv run pytest
+
+  backend-migrations:
+    name: backend-migrations
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    services:
+      postgres:
+        # 專用的乾淨空庫，與 backend-test 的 ncu_tldr_test 分開，避免互相污染
+        image: postgres:18-alpine@sha256:d3e1620b530c944afa6e887d22eb899824da68e19c52024bf98f5220c88a65b2
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: ncu_tldr_migrations
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d ncu_tldr_migrations"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      # alembic/env.py 透過 get_settings().database_url 取連線
+      DATABASE_URL: postgresql+asyncpg://postgres:postgres@127.0.0.1:5432/ncu_tldr_migrations
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup uv
+        uses: astral-sh/setup-uv@20cfd1bf945f4377ade1205e4dbc17946fc9a30d # v10.0.1
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+
+      - name: Install dependencies
+        run: uv sync --frozen
+
+      - name: Alembic upgrade head (empty database)
+        run: uv run alembic upgrade head
+
+      - name: Assert database is at head
+        run: |
+          set -euo pipefail
+          current="$(uv run alembic current 2>/dev/null | tr -d '[:space:]')"
+          if [ -z "$current" ]; then
+            echo "::error::alembic upgrade head 後 alembic current 仍為空，migration 沒有套用成功"
+            exit 1
+          fi
+          echo "alembic current = ${current}"
+
+      - name: Alembic downgrade base
+        run: uv run alembic downgrade base
+
+      - name: Assert database is back at base
+        run: |
+          set -euo pipefail
+          current="$(uv run alembic current 2>/dev/null | tr -d '[:space:]')"
+          if [ -n "$current" ]; then
+            echo "::error::alembic downgrade base 後仍停在 ${current}，downgrade 未完全回退"
+            exit 1
+          fi
+          echo "alembic current is empty — downgrade base OK"
+
+  # production image 只在 main 上驗證；PR 會 skip，aggregate check 視 skipped 為通過
+  docker-build:
+    name: docker-build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Build backend prod image
+        run: docker build --target prod --tag ncu-tldr-backend:${{ github.sha }} ./backend
+
+      - name: Build frontend prod image
+        run: docker build --target prod --tag ncu-tldr-frontend:${{ github.sha }} ./frontend
+
+  # 唯一的 aggregate required check：branch protection 只需要保護這一個
+  ci:
+    name: ci
+    if: always()
+    needs: [frontend, backend-lint, backend-test, backend-migrations, docker-build]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Assert every job passed
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          set -euo pipefail
+          echo "$NEEDS"
+          # skipped 視為通過（例如 PR 上不跑的 docker-build）；failure/cancelled 一律擋下
+          failed="$(printf '%s' "$NEEDS" \
+            | jq -r 'to_entries[] | select(.value.result != "success" and .value.result != "skipped") | "\(.key)=\(.value.result)"')"
+          if [ -n "$failed" ]; then
+            echo "::error::CI 未全部通過： $(printf '%s' "$failed" | tr '\n' ' ')"
+            exit 1
+          fi
+          echo "all CI jobs passed"

@@ -82,8 +82,21 @@ pnpm run backend:format
 pnpm run backend:test
 ```
 
-後端測試需要測試用 PostgreSQL。提交前至少執行與修改範圍相關的檢查；CI 與本機入口會在後續
-重構中合併，避免維護重複流程。
+後端測試需要測試用 PostgreSQL。提交前至少執行與修改範圍相關的檢查。
+
+CI 已收斂為單一 [.github/workflows/ci.yml](./.github/workflows/ci.yml)，在 `main` 的 push 與
+PR 上觸發（沒有 `develop` 流程）。各 job 平行執行，並由 `ci` 這個 aggregate job 匯總結果，
+branch protection 只需要保護 `ci` 一項：
+
+| Job | 內容 |
+| --- | --- |
+| `frontend` | ESLint、Vitest、production build（含 `vue-tsc` typecheck） |
+| `backend-lint` | Ruff lint 與 format check |
+| `backend-test` | pytest（PostgreSQL service container） |
+| `backend-migrations` | 空資料庫 `alembic upgrade head` 與 `downgrade base` |
+| `docker-build` | backend/frontend production image；僅在 `main` push 執行，PR 會 skip |
+
+根目錄單一 `check` 入口尚未建立，本機仍須逐一執行上列 `pnpm run ...` 指令。
 
 ## 文件原則
 
