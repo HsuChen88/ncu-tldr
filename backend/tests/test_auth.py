@@ -1,4 +1,5 @@
-from unittest.mock import patch
+from collections.abc import Callable
+from unittest.mock import AsyncMock
 
 from httpx import AsyncClient
 
@@ -22,51 +23,52 @@ async def test_register_non_numeric_id(client: AsyncClient) -> None:
 
 
 async def test_register_success(client: AsyncClient) -> None:
-    with patch("app.services.auth_service.send_verification_email", return_value=True):
-        resp = await client.post(
-            "/api/v1/auth/register",
-            json={
-                "email": "109999001@cc.ncu.edu.tw",
-                "password": "secret123",
-                "displayName": "Test User",
-            },
-        )
+    resp = await client.post(
+        "/api/v1/auth/register",
+        json={
+            "email": "109999001@cc.ncu.edu.tw",
+            "password": "secret123",
+            "displayName": "Test User",
+        },
+    )
     assert resp.status_code == 200
     assert resp.json()["message"] == "驗證信已寄出，請確認您的 NCU 學生信箱"
 
 
 async def test_register_duplicate(client: AsyncClient) -> None:
-    with patch("app.services.auth_service.send_verification_email", return_value=True):
-        await client.post(
-            "/api/v1/auth/register",
-            json={
-                "email": "109999010@cc.ncu.edu.tw",
-                "password": "pw",
-                "displayName": "T",
-            },
-        )
-        resp = await client.post(
-            "/api/v1/auth/register",
-            json={
-                "email": "109999010@cc.ncu.edu.tw",
-                "password": "pw2",
-                "displayName": "T2",
-            },
-        )
+    await client.post(
+        "/api/v1/auth/register",
+        json={
+            "email": "109999010@cc.ncu.edu.tw",
+            "password": "pw",
+            "displayName": "T",
+        },
+    )
+    resp = await client.post(
+        "/api/v1/auth/register",
+        json={
+            "email": "109999010@cc.ncu.edu.tw",
+            "password": "pw2",
+            "displayName": "T2",
+        },
+    )
     assert resp.status_code == 409
 
 
-async def test_register_ses_failure(client: AsyncClient) -> None:
-    with patch("app.services.auth_service.send_verification_email", return_value=False):
-        resp = await client.post(
-            "/api/v1/auth/register",
-            json={
-                "email": "109999011@cc.ncu.edu.tw",
-                "password": "pw",
-                "displayName": "T",
-            },
-        )
-    assert resp.status_code == 503
+async def test_register_enqueues_verification_email(client: AsyncClient, fake_arq: AsyncMock) -> None:
+    resp = await client.post(
+        "/api/v1/auth/register",
+        json={
+            "email": "109999011@cc.ncu.edu.tw",
+            "password": "pw",
+            "displayName": "T",
+        },
+    )
+    assert resp.status_code == 200
+    task_name, email, token = fake_arq.enqueue_job.await_args.args
+    assert task_name == "send_verification_email_task"
+    assert email == "109999011@cc.ncu.edu.tw"
+    assert token
 
 
 # ── Verify email ───────────────────────────────────────────────────────────
@@ -81,27 +83,18 @@ async def test_verify_email_invalid_token(client: AsyncClient) -> None:
     assert resp.json()["detail"] == "無效的驗證連結"
 
 
-async def test_verify_email_full_flow(client: AsyncClient) -> None:
-    """Register → capture token → verify → cookies are set, user returned."""
-    captured: dict = {}
+async def test_verify_email_full_flow(client: AsyncClient, verification_token: Callable[[], str]) -> None:
+    """Register → read the enqueued token → verify → cookies are set, user returned."""
+    await client.post(
+        "/api/v1/auth/register",
+        json={
+            "email": "109999020@cc.ncu.edu.tw",
+            "password": "mypassword",
+            "displayName": "User20",
+        },
+    )
 
-    def capture(email, token):
-        captured["token"] = token
-        return True
-
-    with patch("app.services.auth_service.send_verification_email", side_effect=capture):
-        await client.post(
-            "/api/v1/auth/register",
-            json={
-                "email": "109999020@cc.ncu.edu.tw",
-                "password": "mypassword",
-                "displayName": "User20",
-            },
-        )
-
-    assert "token" in captured
-
-    resp = await client.get("/api/v1/auth/verify-email", params={"token": captured["token"]})
+    resp = await client.get("/api/v1/auth/verify-email", params={"token": verification_token()})
     assert resp.status_code == 200
     data = resp.json()
     # No accessToken in body anymore — it's in the cookie
@@ -113,24 +106,17 @@ async def test_verify_email_full_flow(client: AsyncClient) -> None:
     assert "refresh_token" in resp.cookies
 
 
-async def test_verify_email_token_reuse(client: AsyncClient) -> None:
-    captured: dict = {}
+async def test_verify_email_token_reuse(client: AsyncClient, verification_token: Callable[[], str]) -> None:
+    await client.post(
+        "/api/v1/auth/register",
+        json={
+            "email": "109999021@cc.ncu.edu.tw",
+            "password": "pw",
+            "displayName": "U21",
+        },
+    )
 
-    def capture(email, token):
-        captured["token"] = token
-        return True
-
-    with patch("app.services.auth_service.send_verification_email", side_effect=capture):
-        await client.post(
-            "/api/v1/auth/register",
-            json={
-                "email": "109999021@cc.ncu.edu.tw",
-                "password": "pw",
-                "displayName": "U21",
-            },
-        )
-
-    token = captured["token"]
+    token = verification_token()
     await client.get("/api/v1/auth/verify-email", params={"token": token})
     resp = await client.get("/api/v1/auth/verify-email", params={"token": token})
     assert resp.status_code == 400
@@ -141,15 +127,14 @@ async def test_verify_email_token_reuse(client: AsyncClient) -> None:
 
 
 async def test_login_before_verification_returns_403(client: AsyncClient) -> None:
-    with patch("app.services.auth_service.send_verification_email", return_value=True):
-        await client.post(
-            "/api/v1/auth/register",
-            json={
-                "email": "109999030@cc.ncu.edu.tw",
-                "password": "pw",
-                "displayName": "U30",
-            },
-        )
+    await client.post(
+        "/api/v1/auth/register",
+        json={
+            "email": "109999030@cc.ncu.edu.tw",
+            "password": "pw",
+            "displayName": "U30",
+        },
+    )
     resp = await client.post(
         "/api/v1/auth/login",
         json={"email": "109999030@cc.ncu.edu.tw", "password": "pw"},
@@ -158,24 +143,17 @@ async def test_login_before_verification_returns_403(client: AsyncClient) -> Non
     assert resp.json()["detail"] == "請先驗證您的電子信箱"
 
 
-async def test_login_after_verification_succeeds(client: AsyncClient) -> None:
-    captured: dict = {}
+async def test_login_after_verification_succeeds(client: AsyncClient, verification_token: Callable[[], str]) -> None:
+    await client.post(
+        "/api/v1/auth/register",
+        json={
+            "email": "109999031@cc.ncu.edu.tw",
+            "password": "mypassword",
+            "displayName": "U31",
+        },
+    )
 
-    def capture(email, token):
-        captured["token"] = token
-        return True
-
-    with patch("app.services.auth_service.send_verification_email", side_effect=capture):
-        await client.post(
-            "/api/v1/auth/register",
-            json={
-                "email": "109999031@cc.ncu.edu.tw",
-                "password": "mypassword",
-                "displayName": "U31",
-            },
-        )
-
-    await client.get("/api/v1/auth/verify-email", params={"token": captured["token"]})
+    await client.get("/api/v1/auth/verify-email", params={"token": verification_token()})
 
     resp = await client.post(
         "/api/v1/auth/login",
@@ -205,25 +183,18 @@ async def test_me_requires_auth(client: AsyncClient) -> None:
     assert resp.status_code == 401
 
 
-async def test_me_returns_current_user(client: AsyncClient) -> None:
-    captured: dict = {}
-
-    def capture(email, token):
-        captured["token"] = token
-        return True
-
-    with patch("app.services.auth_service.send_verification_email", side_effect=capture):
-        await client.post(
-            "/api/v1/auth/register",
-            json={
-                "email": "109999040@cc.ncu.edu.tw",
-                "password": "pw",
-                "displayName": "U40",
-            },
-        )
+async def test_me_returns_current_user(client: AsyncClient, verification_token: Callable[[], str]) -> None:
+    await client.post(
+        "/api/v1/auth/register",
+        json={
+            "email": "109999040@cc.ncu.edu.tw",
+            "password": "pw",
+            "displayName": "U40",
+        },
+    )
 
     # Verify email → cookies are set on the client automatically
-    await client.get("/api/v1/auth/verify-email", params={"token": captured["token"]})
+    await client.get("/api/v1/auth/verify-email", params={"token": verification_token()})
 
     # httpx AsyncClient auto-sends cookies set by the previous response
     me_resp = await client.get("/api/v1/auth/me")
@@ -254,24 +225,17 @@ async def test_refresh_without_cookie_returns_401_and_logs_non_error(client: Asy
     )
 
 
-async def test_refresh_issues_new_tokens(client: AsyncClient) -> None:
-    captured: dict = {}
+async def test_refresh_issues_new_tokens(client: AsyncClient, verification_token: Callable[[], str]) -> None:
+    await client.post(
+        "/api/v1/auth/register",
+        json={
+            "email": "109999050@cc.ncu.edu.tw",
+            "password": "pw",
+            "displayName": "U50",
+        },
+    )
 
-    def capture(email, token):
-        captured["token"] = token
-        return True
-
-    with patch("app.services.auth_service.send_verification_email", side_effect=capture):
-        await client.post(
-            "/api/v1/auth/register",
-            json={
-                "email": "109999050@cc.ncu.edu.tw",
-                "password": "pw",
-                "displayName": "U50",
-            },
-        )
-
-    await client.get("/api/v1/auth/verify-email", params={"token": captured["token"]})
+    await client.get("/api/v1/auth/verify-email", params={"token": verification_token()})
 
     old_refresh = client.cookies.get("refresh_token")
 
@@ -283,24 +247,17 @@ async def test_refresh_issues_new_tokens(client: AsyncClient) -> None:
     assert resp.cookies["refresh_token"] != old_refresh
 
 
-async def test_refresh_reuse_revokes_all_tokens(client: AsyncClient) -> None:
-    captured: dict = {}
+async def test_refresh_reuse_revokes_all_tokens(client: AsyncClient, verification_token: Callable[[], str]) -> None:
+    await client.post(
+        "/api/v1/auth/register",
+        json={
+            "email": "109999051@cc.ncu.edu.tw",
+            "password": "pw",
+            "displayName": "U51",
+        },
+    )
 
-    def capture(email, token):
-        captured["token"] = token
-        return True
-
-    with patch("app.services.auth_service.send_verification_email", side_effect=capture):
-        await client.post(
-            "/api/v1/auth/register",
-            json={
-                "email": "109999051@cc.ncu.edu.tw",
-                "password": "pw",
-                "displayName": "U51",
-            },
-        )
-
-    await client.get("/api/v1/auth/verify-email", params={"token": captured["token"]})
+    await client.get("/api/v1/auth/verify-email", params={"token": verification_token()})
     original_refresh = client.cookies.get("refresh_token")
 
     # First refresh — ok
@@ -315,24 +272,17 @@ async def test_refresh_reuse_revokes_all_tokens(client: AsyncClient) -> None:
 # ── /logout ───────────────────────────────────────────────────────────────
 
 
-async def test_logout_clears_cookies(client: AsyncClient) -> None:
-    captured: dict = {}
+async def test_logout_clears_cookies(client: AsyncClient, verification_token: Callable[[], str]) -> None:
+    await client.post(
+        "/api/v1/auth/register",
+        json={
+            "email": "109999060@cc.ncu.edu.tw",
+            "password": "pw",
+            "displayName": "U60",
+        },
+    )
 
-    def capture(email, token):
-        captured["token"] = token
-        return True
-
-    with patch("app.services.auth_service.send_verification_email", side_effect=capture):
-        await client.post(
-            "/api/v1/auth/register",
-            json={
-                "email": "109999060@cc.ncu.edu.tw",
-                "password": "pw",
-                "displayName": "U60",
-            },
-        )
-
-    await client.get("/api/v1/auth/verify-email", params={"token": captured["token"]})
+    await client.get("/api/v1/auth/verify-email", params={"token": verification_token()})
 
     resp = await client.post("/api/v1/auth/logout")
     assert resp.status_code == 200

@@ -1,3 +1,7 @@
+from collections.abc import Callable
+from unittest.mock import AsyncMock
+
+import pytest
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import text
@@ -6,9 +10,12 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 import app.models  # noqa: F401 — register all ORM models with Base
 from app.db.base import Base
 from app.db.deps import get_db
+from app.deps.arq import get_arq
 from main import app
 
 TEST_DATABASE_URL = "postgresql+asyncpg://postgres:postgres@127.0.0.1:5432/ncu_tldr_test"
+
+EMAIL_TASK_NAME = "send_verification_email_task"
 
 _ENUM_SETUP_SQL = """
 DO $$
@@ -43,8 +50,32 @@ async def db(engine):
         await session.rollback()
 
 
+@pytest.fixture
+def fake_arq() -> AsyncMock:
+    """Stand-in for the Arq pool: records enqueued jobs instead of reaching Redis."""
+    return AsyncMock()
+
+
+@pytest.fixture
+def verification_token(fake_arq: AsyncMock) -> Callable[[], str]:
+    """Read the verification token out of the most recently enqueued email job.
+
+    Registration no longer sends mail inline; it enqueues
+    ``send_verification_email_task(email, token)`` on Arq, so tests that need the
+    token read it back from the recorded enqueue call.
+    """
+
+    def _token() -> str:
+        for call in reversed(fake_arq.enqueue_job.await_args_list):
+            if call.args and call.args[0] == EMAIL_TASK_NAME:
+                return call.args[2]
+        raise AssertionError(f"no {EMAIL_TASK_NAME} job was enqueued")
+
+    return _token
+
+
 @pytest_asyncio.fixture
-async def client(engine) -> AsyncClient:
+async def client(engine, fake_arq: AsyncMock) -> AsyncClient:
     """Each test gets fresh DB sessions (one per request) with auto-commit on success."""
     session_factory = async_sessionmaker(engine, expire_on_commit=False)
 
@@ -58,7 +89,12 @@ async def client(engine) -> AsyncClient:
                 raise
 
     app.dependency_overrides[get_db] = override_get_db
+    app.dependency_overrides[get_arq] = lambda: fake_arq
+    # /health reads the pool off app.state instead of the dependency.
+    app.state.arq = fake_arq
     transport = ASGITransport(app=app)
-    async with AsyncClient(transport=transport, base_url="http://testserver") as ac:
+    # https so httpx keeps sending the Secure auth cookies back on later requests.
+    async with AsyncClient(transport=transport, base_url="https://testserver") as ac:
         yield ac
     app.dependency_overrides.clear()
+    del app.state.arq

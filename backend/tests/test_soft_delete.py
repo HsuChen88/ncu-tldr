@@ -1,4 +1,4 @@
-from unittest.mock import patch
+from collections.abc import Callable
 
 import pytest
 from httpx import AsyncClient
@@ -7,27 +7,20 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.course import Course
 
 
-async def _register_and_verify(client: AsyncClient, student_id: str) -> None:
-    captured: dict[str, str] = {}
-
-    def capture(_email: str, token: str):
-        captured["token"] = token
-        return True
-
-    with patch("app.services.auth_service.send_verification_email", side_effect=capture):
-        await client.post(
-            "/api/v1/auth/register",
-            json={
-                "email": f"{student_id}@cc.ncu.edu.tw",
-                "password": "pass123",
-                "displayName": f"User{student_id[-3:]}",
-            },
-        )
+async def _register_and_verify(client: AsyncClient, student_id: str, verification_token: Callable[[], str]) -> None:
+    await client.post(
+        "/api/v1/auth/register",
+        json={
+            "email": f"{student_id}@cc.ncu.edu.tw",
+            "password": "pass123",
+            "displayName": f"User{student_id[-3:]}",
+        },
+    )
 
     # Verify email → cookies are set on the client automatically
     await client.get(
         "/api/v1/auth/verify-email",
-        params={"token": captured["token"]},
+        params={"token": verification_token()},
     )
 
 
@@ -46,8 +39,8 @@ async def _create_course(db: AsyncSession, *, title: str, external_id: int, clas
 
 
 @pytest.mark.asyncio
-async def test_soft_delete_review_hides_from_list(client: AsyncClient, db: AsyncSession) -> None:
-    await _register_and_verify(client, "100000201")
+async def test_soft_delete_review_hides_from_list(client: AsyncClient, db: AsyncSession, verification_token: Callable[[], str]) -> None:
+    await _register_and_verify(client, "100000201", verification_token)
     course_id = await _create_course(
         db,
         title="Soft Delete Review Course",
@@ -83,8 +76,8 @@ async def test_soft_delete_review_hides_from_list(client: AsyncClient, db: Async
 
 
 @pytest.mark.asyncio
-async def test_soft_delete_comment_keeps_placeholder(client: AsyncClient, db: AsyncSession) -> None:
-    await _register_and_verify(client, "100000202")
+async def test_soft_delete_comment_keeps_placeholder(client: AsyncClient, db: AsyncSession, verification_token: Callable[[], str]) -> None:
+    await _register_and_verify(client, "100000202", verification_token)
     course_id = await _create_course(
         db,
         title="Soft Delete Comment Course",

@@ -1,4 +1,4 @@
-from unittest.mock import patch
+from collections.abc import Callable
 
 import pytest
 from httpx import AsyncClient
@@ -45,26 +45,19 @@ async def test_list_reviews_invalid_course_returns_empty(client: AsyncClient) ->
 
 
 @pytest.mark.asyncio
-async def test_create_review_authenticated(client: AsyncClient) -> None:
+async def test_create_review_authenticated(client: AsyncClient, verification_token: Callable[[], str]) -> None:
     """Authenticated users can attempt to create reviews (auth is accepted)."""
-    captured: dict = {}
-
-    def capture(email, token):
-        captured["token"] = token
-        return True
-
-    with patch("app.services.auth_service.send_verification_email", side_effect=capture):
-        await client.post(
-            "/api/v1/auth/register",
-            json={
-                "email": "100000099@cc.ncu.edu.tw",
-                "password": "pass123",
-                "displayName": "Review Author",
-            },
-        )
+    await client.post(
+        "/api/v1/auth/register",
+        json={
+            "email": "100000099@cc.ncu.edu.tw",
+            "password": "pass123",
+            "displayName": "Review Author",
+        },
+    )
 
     # Verify email → cookies are set on the client automatically
-    await client.get("/api/v1/auth/verify-email", params={"token": captured["token"]})
+    await client.get("/api/v1/auth/verify-email", params={"token": verification_token()})
 
     # httpx AsyncClient auto-sends cookies set by the previous response
     resp = await client.post(

@@ -1,4 +1,4 @@
-from unittest.mock import patch
+from collections.abc import Callable
 from uuid import uuid4
 
 import pytest
@@ -13,26 +13,19 @@ def _student_email() -> str:
     return f"{student_id}@cc.ncu.edu.tw"
 
 
-async def _register_and_verify(client: AsyncClient) -> None:
-    captured: dict[str, str] = {}
-
-    def capture(email: str, token: str) -> bool:
-        captured["token"] = token
-        return True
-
+async def _register_and_verify(client: AsyncClient, verification_token: Callable[[], str]) -> None:
     email = _student_email()
-    with patch("app.services.auth_service.send_verification_email", side_effect=capture):
-        resp = await client.post(
-            "/api/v1/auth/register",
-            json={
-                "email": email,
-                "password": "pass123",
-                "displayName": f"User-{email[:9]}",
-            },
-        )
+    resp = await client.post(
+        "/api/v1/auth/register",
+        json={
+            "email": email,
+            "password": "pass123",
+            "displayName": f"User-{email[:9]}",
+        },
+    )
     assert resp.status_code == 200
 
-    verify_resp = await client.get("/api/v1/auth/verify-email", params={"token": captured["token"]})
+    verify_resp = await client.get("/api/v1/auth/verify-email", params={"token": verification_token()})
     assert verify_resp.status_code == 200
     # Cookies are now set on the client automatically — no token returned
 
@@ -78,9 +71,10 @@ async def test_vote_for_course_requires_auth(
 async def test_vote_for_course_success_and_visible_in_list(
     client: AsyncClient,
     db: AsyncSession,
+    verification_token: Callable[[], str],
 ) -> None:
     course_id = await _create_course(db, title="Distributed Systems")
-    await _register_and_verify(client)
+    await _register_and_verify(client, verification_token)
 
     # httpx AsyncClient auto-sends cookies set during _register_and_verify
     vote_resp = await client.post(f"/api/v1/wishlist/{course_id}")
@@ -102,9 +96,10 @@ async def test_vote_for_course_success_and_visible_in_list(
 async def test_vote_for_same_course_twice_returns_conflict(
     client: AsyncClient,
     db: AsyncSession,
+    verification_token: Callable[[], str],
 ) -> None:
     course_id = await _create_course(db, title="Operating Systems")
-    await _register_and_verify(client)
+    await _register_and_verify(client, verification_token)
 
     # httpx AsyncClient auto-sends cookies set during _register_and_verify
     first = await client.post(f"/api/v1/wishlist/{course_id}")
@@ -115,8 +110,8 @@ async def test_vote_for_same_course_twice_returns_conflict(
 
 
 @pytest.mark.asyncio
-async def test_vote_for_missing_course_returns_not_found(client: AsyncClient) -> None:
-    await _register_and_verify(client)
+async def test_vote_for_missing_course_returns_not_found(client: AsyncClient, verification_token: Callable[[], str]) -> None:
+    await _register_and_verify(client, verification_token)
     resp = await client.post("/api/v1/wishlist/2147483647")
     assert resp.status_code == 404
 
@@ -125,17 +120,18 @@ async def test_vote_for_missing_course_returns_not_found(client: AsyncClient) ->
 async def test_delete_wishlist_not_found(
     client: AsyncClient,
     db: AsyncSession,
+    verification_token: Callable[[], str],
 ) -> None:
     course_id = await _create_course(db, title="Not Voted Yet")
-    await _register_and_verify(client)
+    await _register_and_verify(client, verification_token)
     resp = await client.delete(f"/api/v1/wishlist/{course_id}")
     assert resp.status_code == 404
 
 
 @pytest.mark.asyncio
-async def test_delete_wishlist_success(client: AsyncClient, db: AsyncSession) -> None:
+async def test_delete_wishlist_success(client: AsyncClient, db: AsyncSession, verification_token: Callable[[], str]) -> None:
     course_id = await _create_course(db, title="Course To Unvote")
-    await _register_and_verify(client)
+    await _register_and_verify(client, verification_token)
 
     # httpx AsyncClient auto-sends cookies set during _register_and_verify
     create_resp = await client.post(f"/api/v1/wishlist/{course_id}")
