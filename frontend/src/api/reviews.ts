@@ -1,6 +1,10 @@
 import type { CourseComment, CourseRatings } from '@/types'
 import { request } from './client'
 
+export type ReviewRatingsInput = {
+  [Key in keyof CourseRatings]: CourseRatings[Key] | null
+}
+
 interface RawReview {
   id: number
   courseId?: number
@@ -13,15 +17,22 @@ interface RawReview {
   parentId: number | null
   isDeleted?: boolean
   canDelete?: boolean
-  ratings: {
-    gain: number | null
-    highScore: number | null
-    easiness: number | null
-    teacherStyle: number | null
-  } | null
+  ratings: ReviewRatingsInput | null
   semester: string | null
   weeklyHours: number | null
   textbook: string | null
+}
+
+function normalizeRatings(ratings: ReviewRatingsInput | null): CourseRatings | undefined {
+  if (!ratings)
+    return undefined
+
+  return {
+    gain: ratings.gain ?? 0,
+    highScore: ratings.highScore ?? 0,
+    easiness: ratings.easiness ?? 0,
+    teacherStyle: ratings.teacherStyle ?? 0,
+  }
 }
 
 function normalizeReview(raw: RawReview): CourseComment {
@@ -37,7 +48,7 @@ function normalizeReview(raw: RawReview): CourseComment {
     parentId: raw.parentId ?? undefined,
     isDeleted: raw.isDeleted ?? false,
     canDelete: raw.canDelete ?? false,
-    ratings: raw.ratings ?? undefined,
+    ratings: normalizeRatings(raw.ratings),
     weeklyHours: raw.weeklyHours,
     textbook: raw.textbook,
   }
@@ -47,7 +58,7 @@ export interface SubmitReviewInput {
   semester: string
   title: string
   content: string | null
-  ratings: CourseRatings | null
+  ratings: ReviewRatingsInput | null
   weeklyHours: number | null
   textbook: string | null
 }

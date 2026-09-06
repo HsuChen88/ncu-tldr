@@ -13,8 +13,8 @@ vi.mock('@/composables/useSavedCourses', () => ({
 }))
 
 const mockCourses: Course[] = [
-  { id: 1, name: '演算法', teacher: '王老師', avgRating: 4, reviewCount: 10 },
-  { id: 2, name: '資料結構', teacher: '李老師', avgRating: 3, reviewCount: 5 },
+  { id: 1, name: '演算法', teacher: '王老師', tags: [] },
+  { id: 2, name: '資料結構', teacher: '李老師', tags: [] },
 ]
 
 function makeReturn(courses: Course[] = []) {

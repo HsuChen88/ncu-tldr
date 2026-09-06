@@ -1,5 +1,5 @@
 import type { ZodIssue, ZodType } from 'zod'
-import { computed, reactive, ref, watch } from 'vue'
+import { computed, reactive, ref, shallowReactive, watch } from 'vue'
 
 /**
  * 表單驗證錯誤型別
@@ -10,6 +10,14 @@ export type FormErrors<T> = Partial<Record<keyof T | '_form', string>>
  * 欄位觸碰狀態型別
  */
 export type FieldTouched<T> = Partial<Record<keyof T, boolean>>
+
+function setRecordEntry<K extends PropertyKey, V>(
+  record: Partial<Record<K, V>>,
+  key: K,
+  value: V,
+) {
+  record[key] = value
+}
 
 /**
  * 通用表單驗證 Composable
@@ -28,9 +36,11 @@ export function useFormValidation<T extends Record<string, unknown>>(
   schema: ZodType<T>,
   initialValues: T,
 ) {
-  const form = reactive({ ...initialValues }) as T
-  const errors = reactive<FormErrors<T>>({})
-  const touched = reactive<FieldTouched<T>>({})
+  const form = reactive({ ...initialValues })
+  const errorState: FormErrors<T> = {}
+  const touchedState: FieldTouched<T> = {}
+  const errors = shallowReactive(errorState)
+  const touched = shallowReactive(touchedState)
   const isValid = ref(false)
 
   function getIssueKey(issue: ZodIssue): keyof T | '_form' {
@@ -81,7 +91,7 @@ export function useFormValidation<T extends Record<string, unknown>>(
 
     for (const [key, message] of issueMap.entries()) {
       if (visibleKeys.has(key)) {
-        errors[key] = message
+        setRecordEntry(errors, key, message)
       }
     }
 
@@ -89,14 +99,14 @@ export function useFormValidation<T extends Record<string, unknown>>(
   }
 
   function validateField(field: keyof T): boolean {
-    touched[field] = true
+    setRecordEntry(touched, field, true)
     validateAndSyncErrors(false)
     return !errors[field]
   }
 
   function validateAll(): boolean {
     for (const key of Object.keys(initialValues) as Array<keyof T>) {
-      touched[key] = true
+      setRecordEntry(touched, key, true)
     }
     return validateAndSyncErrors(true)
   }
@@ -115,7 +125,7 @@ export function useFormValidation<T extends Record<string, unknown>>(
    * 標記欄位為已觸碰（用於 blur 事件）
    */
   function touchField(field: keyof T) {
-    touched[field] = true
+    setRecordEntry(touched, field, true)
     validateAndSyncErrors(false)
   }
 

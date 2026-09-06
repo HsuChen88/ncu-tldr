@@ -62,9 +62,12 @@ describe('useReviewStore', () => {
 
     const store = useReviewStore()
     const saved = await store.submitReview(1, {
+      semester: '114-1',
       title: '心得',
       content: '內容',
       ratings: { gain: 5, highScore: 4, easiness: 3, teacherStyle: 4 },
+      weeklyHours: null,
+      textbook: null,
     })
     expect(saved.id).toBe(2)
     expect(store.getCourseReviews(1)).toHaveLength(1)
@@ -76,7 +79,14 @@ describe('useReviewStore', () => {
 
     const store = useReviewStore()
     await expect(
-      store.submitReview(1, { title: 'T', content: 'C', ratings: { gain: 0, highScore: 0, easiness: 0, teacherStyle: 0 } }),
+      store.submitReview(1, {
+        semester: '114-1',
+        title: 'T',
+        content: 'C',
+        ratings: { gain: 0, highScore: 0, easiness: 0, teacherStyle: 0 },
+        weeklyHours: null,
+        textbook: null,
+      }),
     ).rejects.toThrow('登入後才能提交評價')
   })
 

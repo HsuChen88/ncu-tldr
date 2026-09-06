@@ -1,4 +1,5 @@
-import type { CourseComment, CourseRatings } from '@/types'
+import type { SubmitReviewInput } from '@/api/reviews'
+import type { CourseComment } from '@/types'
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import { createComment, getComments } from '@/api/comments'
@@ -32,24 +33,17 @@ export const useDiscussionStore = defineStore('discussion', () => {
 
   async function submitDiscussion(
     courseId: number,
-    payload: {
+    payload: SubmitReviewInput & {
       user: string
-      title: string
-      content: string
-      ratings: CourseRatings
     },
   ): Promise<CourseComment> {
     const created = await createReview(courseId, payload)
-    const enriched: CourseComment = {
-      ...created,
-      ratings: payload.ratings,
-    }
     const current = discussionsByCourse.value[courseId] ?? []
     discussionsByCourse.value = {
       ...discussionsByCourse.value,
-      [courseId]: [...current, enriched],
+      [courseId]: [...current, created],
     }
-    return enriched
+    return created
   }
 
   async function addReply(

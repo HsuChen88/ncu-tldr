@@ -218,10 +218,10 @@ function handleOverlayClick(e: MouseEvent) {
                 </fieldset>
 
                 <!-- Textbook -->
-                <fieldset class="review-toast__section" :class="{ 'review-toast__section--filled': form.textbook.trim().length > 0 }">
+                <fieldset class="review-toast__section" :class="{ 'review-toast__section--filled': (form.textbook ?? '').trim().length > 0 }">
                   <legend class="review-toast__legend">
                     教科書
-                    <span v-if="form.textbook.trim().length > 0" class="review-toast__check">✓</span>
+                    <span v-if="(form.textbook ?? '').trim().length > 0" class="review-toast__check">✓</span>
                   </legend>
                   <input
                     v-model="form.textbook"
@@ -232,10 +232,10 @@ function handleOverlayClick(e: MouseEvent) {
                 </fieldset>
 
                 <!-- Comment -->
-                <fieldset class="review-toast__section" :class="{ 'review-toast__section--filled': form.comment.trim().length > 0 }">
+                <fieldset class="review-toast__section" :class="{ 'review-toast__section--filled': (form.comment ?? '').trim().length > 0 }">
                   <legend class="review-toast__legend">
                     任何文字說明
-                    <span v-if="form.comment.trim().length > 0" class="review-toast__check">✓</span>
+                    <span v-if="(form.comment ?? '').trim().length > 0" class="review-toast__check">✓</span>
                   </legend>
                   <textarea
                     v-model="form.comment"

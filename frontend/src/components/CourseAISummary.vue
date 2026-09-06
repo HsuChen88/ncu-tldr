@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { SubmitReviewInput } from '@/api/reviews'
 import type { CourseSummary } from '@/types'
 import { ref } from 'vue'
 import CourseReviewForm from './CourseReviewForm.vue'
@@ -30,20 +31,17 @@ const emit = defineEmits<{
 
 const showReviewForm = ref(false)
 
-function handleSubmitReview(payload: {
-  semester: string
-  title: string
-  content: string | null
-  ratings: {
-    gain: number
-    highScore: number
-    easiness: number
-    teacherStyle: number
-  } | null
-  weeklyHours: number | null
-  textbook: string | null
-}) {
-  emit('submitReview', payload)
+function handleSubmitReview(payload: SubmitReviewInput) {
+  const ratings = payload.ratings
+    ? {
+        gain: payload.ratings.gain ?? 0,
+        highScore: payload.ratings.highScore ?? 0,
+        easiness: payload.ratings.easiness ?? 0,
+        teacherStyle: payload.ratings.teacherStyle ?? 0,
+      }
+    : null
+
+  emit('submitReview', { ...payload, ratings })
 }
 </script>
 
