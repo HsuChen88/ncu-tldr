@@ -49,14 +49,9 @@ services:
       migrate:
         condition: service_completed_successfully
 
-  redisinsight:
-    image: redis/redisinsight:latest@sha256:b5e19ee240abef6edb435871b90ff8a210995422e8e018ab61c0339d318a1f84
-    restart: unless-stopped
-    ports:
-      - "127.0.0.1:5540:5540"
-    depends_on:
-      redis:
-        condition: service_healthy
+  # RedisInsight 是本機開發工具，正式環境不得出現（AGENTS.md 目標架構）。
+  # base docker-compose.yml 有定義，這裡整個移除。
+  redisinsight: !reset null
 
   worker:
     build: !reset null

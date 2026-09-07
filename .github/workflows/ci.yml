@@ -185,6 +185,111 @@ jobs:
           fi
           echo "alembic current is empty — downgrade base OK"
 
+
+  # 空庫 upgrade 抓不到「既有資料在 schema 變更下升不上去」的風險，因此另外跑一次
+  # 從 base ref 的 head 帶代表性資料升到本 commit 的 head。
+  backend-migration-upgrade:
+    name: backend-migration-upgrade
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    services:
+      postgres:
+        image: postgres:18-alpine@sha256:d3e1620b530c944afa6e887d22eb899824da68e19c52024bf98f5220c88a65b2
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: ncu_tldr_prev_head
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d ncu_tldr_prev_head"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      DATABASE_URL: postgresql+asyncpg://postgres:postgres@127.0.0.1:5432/ncu_tldr_prev_head
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # 需要 base ref 的歷史才能取出前一版 migrations
+          fetch-depth: 0
+
+      - name: Setup uv
+        uses: astral-sh/setup-uv@20cfd1bf945f4377ade1205e4dbc17946fc9a30d # v10.0.1
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+
+      - name: Install dependencies
+        run: uv sync --frozen
+
+      - name: Resolve base ref
+        id: base
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          set -euo pipefail
+          if [ -z "${BASE_SHA}" ] || ! git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null; then
+            # 新分支的第一次 push（github.event.before 為全 0）等情況，退回上一個 commit
+            echo "sha=$(git rev-parse HEAD~1)" >> "$GITHUB_OUTPUT"
+          else
+            echo "sha=${BASE_SHA}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Upgrade to the base ref's head
+        run: |
+          set -euo pipefail
+          # 必須整個目錄換掉：git checkout <ref> -- alembic 只會覆寫，
+          # 不會刪掉本 commit 才新增的 migration，那會讓「前一個 head」其實等於現在的 head。
+          rm -rf alembic
+          git checkout ${{ steps.base.outputs.sha }} -- alembic
+          uv run alembic upgrade head
+          echo "previous head = $(uv run alembic current 2>/dev/null)"
+
+      - name: Load representative data
+        run: uv run python scripts/ci/migration_data.py load
+
+      - name: Upgrade to this commit's head
+        run: |
+          set -euo pipefail
+          rm -rf alembic
+          git checkout HEAD -- alembic
+          uv run alembic upgrade head
+          echo "current head = $(uv run alembic current 2>/dev/null)"
+
+      - name: Verify the data survived
+        run: uv run python scripts/ci/migration_data.py verify
+
+  # Compose 檔本身能不能解析。很快，所以不做 path filter，一律執行。
+  compose-config:
+    name: compose-config
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Provide .env from the committed example
+        # 順帶驗證 .env.example 有涵蓋 Compose 需要的所有變數
+        run: cp .env.example .env
+
+      - name: Validate dev compose
+        run: docker compose -f docker-compose.yml -f docker-compose.dev.yml config --quiet
+
+      - name: Validate prod compose
+        run: docker compose -f docker-compose.yml -f docker-compose.prod.yml config --quiet
+
+      - name: Assert RedisInsight is absent from prod
+        run: |
+          set -euo pipefail
+          if docker compose -f docker-compose.yml -f docker-compose.prod.yml config --services | grep -qx redisinsight; then
+            echo "::error::redisinsight 不得出現在正式環境的 Compose（AGENTS.md 目標架構）"
+            exit 1
+          fi
+          echo "redisinsight absent from prod compose"
+
   # production image 只在 main 上驗證；PR 會 skip，aggregate check 視 skipped 為通過
   docker-build:
     name: docker-build
@@ -204,7 +309,14 @@ jobs:
   ci:
     name: ci
     if: always()
-    needs: [frontend, backend-lint, backend-test, backend-migrations, docker-build]
+    needs:
+      - frontend
+      - backend-lint
+      - backend-test
+      - backend-migrations
+      - backend-migration-upgrade
+      - compose-config
+      - docker-build
     runs-on: ubuntu-latest
     steps:
       - name: Assert every job passed
