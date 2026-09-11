@@ -18,6 +18,8 @@ const navItems = computed(() => [
   { name: 'my-reviews', label: '我的評價' },
   { name: 'my-level', label: '積分商城' },
   { name: 'about', label: '關於我們' },
+  // 錯誤回報後台只對管理者顯示，路由守衛仍會再擋一次
+  ...(authStore.isAdmin ? [{ name: 'admin-console', label: '後台' }] : []),
 ])
 
 watch(() => route?.name, () => {

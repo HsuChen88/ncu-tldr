@@ -13,6 +13,7 @@ export const useAuthStore = defineStore('auth', () => {
   let _hydrationPromise: Promise<void> | null = null
 
   const isLoggedIn = computed(() => user.value !== null)
+  const isAdmin = computed(() => user.value?.isAdmin === true)
   const displayName = computed(() => user.value?.displayName ?? '')
 
   async function loginWithPassword(email: string, password: string, rememberMe = false): Promise<void> {
@@ -62,6 +63,7 @@ export const useAuthStore = defineStore('auth', () => {
   return {
     displayName,
     hydrateFromStorage,
+    isAdmin,
     isInitialized,
     isLoading,
     isLoggedIn,

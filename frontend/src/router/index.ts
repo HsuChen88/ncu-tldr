@@ -6,6 +6,7 @@ import HomeView from '../views/HomeView.vue'
 declare module 'vue-router' {
   interface RouteMeta {
     requiresAuth?: boolean
+    requiresAdmin?: boolean
   }
 }
 
@@ -57,6 +58,12 @@ const routes: RouteRecordRaw[] = [
     component: () => import('../views/AboutView.vue'),
   },
   {
+    path: '/admin-console',
+    name: 'admin-console',
+    component: () => import('../views/AdminConsoleView.vue'),
+    meta: { requiresAuth: true, requiresAdmin: true },
+  },
+  {
     path: '/:pathMatch(.*)*',
     name: 'not-found',
     component: () => import('../views/NotFoundView.vue'),
@@ -75,7 +82,7 @@ const router = createRouter({
 })
 
 router.beforeEach(async (to) => {
-  if (!to.meta.requiresAuth)
+  if (!to.meta.requiresAuth && !to.meta.requiresAdmin)
     return true
 
   const { useAuthStore } = await import('@/stores/useAuthStore')
@@ -85,6 +92,10 @@ router.beforeEach(async (to) => {
 
   if (!auth.isLoggedIn)
     return { name: 'login', query: { redirect: to.fullPath } }
+
+  // Non-admins get the 404 page rather than a redirect that confirms the route exists.
+  if (to.meta.requiresAdmin && !auth.isAdmin)
+    return { name: 'not-found', params: { pathMatch: to.path.slice(1).split('/') } }
 
   return true
 })

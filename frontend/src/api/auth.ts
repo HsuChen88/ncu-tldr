@@ -5,6 +5,7 @@ export interface AuthUser {
   email: string
   displayName: string
   isActive: boolean
+  isAdmin: boolean
   emailVerified: boolean
 }
 
