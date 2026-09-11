@@ -21,6 +21,7 @@ erDiagram
         BOOLEAN     email_verified          "NOT NULL, default false"
         VARCHAR100  display_name            "NOT NULL"
         BOOLEAN     is_active               "NOT NULL, default true"
+        BOOLEAN     is_admin                "NOT NULL, default false"
         TIMESTAMPTZ created_at              "NOT NULL, default now()"
     }
 
@@ -169,6 +170,25 @@ erDiagram
         TIMESTAMPTZ last_update_time       "NOT NULL"
     }
 
+    error_reports {
+        UUID        id                  PK  "gen_random_uuid()"
+        VARCHAR36   error_id                "NOT NULL, correlation id"
+        VARCHAR16   source                  "NOT NULL: user | server"
+        VARCHAR16   status                  "NOT NULL, default 'new'"
+        UUID        user_id             FK  "nullable → users.id SET NULL"
+        TEXT        message                 "NOT NULL"
+        TEXT        stack                   "nullable"
+        TEXT        user_description        "nullable"
+        TEXT        route                   "nullable, SPA route"
+        TEXT        api_path                "nullable"
+        INT         http_status             "nullable"
+        TEXT        user_agent              "nullable"
+        VARCHAR32   app_version             "nullable"
+        TEXT        admin_note              "nullable"
+        TIMESTAMPTZ created_at              "NOT NULL, default now()"
+        TIMESTAMPTZ resolved_at             "nullable"
+    }
+
     %% ─────────────────────────────────────────
     %% Relationships
     %% ─────────────────────────────────────────
@@ -180,6 +200,7 @@ erDiagram
     users                   ||--o{ wishlist                    : "saves"
     users                   ||--o{ review_reactions            : "reacts"
     users                   ||--o{ comment_reactions           : "reacts"
+    users                   ||--o{ error_reports               : "reports"
 
     colleges                ||--o{ departments                 : "contains"
     colleges                ||--o{ course_colleges             : "tagged on"
@@ -211,6 +232,8 @@ erDiagram
 
 Reaction values in `review_reactions.reaction` and `comment_reactions.reaction` are stored as `SMALLINT` where `1` = like and `-1` = dislike.
 
+`error_reports.source` and `error_reports.status` are `VARCHAR` guarded by `CHECK` constraints rather than PostgreSQL enums, so new triage states need no type migration.
+
 ### Soft-Delete Pattern
 
 `reviews` and `comments` use soft-delete:
@@ -230,11 +253,26 @@ Reaction values in `review_reactions.reaction` and `comment_reactions.reaction` 
 | `course_times` | `idx_course_times_lookup` | `day`, `period` |
 | `comment_reactions` | `idx_comment_reactions_comment_id` | `comment_id` |
 | `review_reactions` | `idx_review_reactions_review_id` | `review_id` |
+| `error_reports` | `idx_error_reports_created_at` | `created_at DESC` |
+| `error_reports` | `idx_error_reports_status` | `status` |
+| `error_reports` | `idx_error_reports_error_id` | `error_id` |
 
 ### `metadata` Table
 
 Singleton table enforced by `CHECK (id = 1)`.  
 Tracks the current course-data version and the timestamp of the last sync from the upstream course registry.
+
+### `error_reports` Table
+
+Holds both halves of the error-reporting flow and is read by `/admin-console`:
+
+- `source = 'server'` — written automatically by the backend unhandled-exception handler.
+- `source = 'user'` — submitted from the in-app「傳送錯誤資訊」dialog, with the optional
+  `user_description` the reporter typed.
+
+`error_id` is the correlation id. A backend 500 generates it, returns it to the browser, and a
+user report raised from that same failure carries it back, so both rows group under one id.
+`user_id` is nullable because unauthenticated visitors can still report.
 
 ### Cascade Rules
 
@@ -243,5 +281,6 @@ Tracks the current course-data version and the timestamp of the last sync from t
 | `courses` → child tables (`reviews`, `comments`, `course_teachers`, …) | `CASCADE` |
 | `users` → `reviews.user_id` | `SET NULL` (review is preserved, author anonymised) |
 | `users` → `comments.user_id` | `SET NULL` |
+| `users` → `error_reports.user_id` | `SET NULL` (report is preserved, reporter anonymised) |
 | `users` → `refresh_tokens`, `email_verification_tokens`, `wishlist` | `CASCADE` |
 | `colleges` → `departments` | `CASCADE` |
