@@ -2,6 +2,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
+import { getCourseById } from '@/api/courses'
 import CourseDetail from '@/components/CourseDetail.vue'
 import { useCourseStore } from '@/stores/useCourseStore'
 import CourseDetailView from '../CourseDetailView.vue'
@@ -17,7 +18,7 @@ vi.mock('@/api/courses', () => ({
         teacher: '王大明',
         tags: ['必修'],
         ratings: { gain: 4.5, highScore: 4, easiness: 3, teacherStyle: 4.5 },
-        summary: { reviewCount: 1, gradingItems: [] },
+        summary: { reviewCount: 2, gradingItems: [] },
       })
     }
     if (id === 2) {
@@ -116,7 +117,7 @@ describe('courseDetailView', () => {
     }
   })
 
-  it('leaves unrated fields out of the optimistic average', async () => {
+  it('reloads server aggregates when per-rating sample counts differ', async () => {
     const router = createRouterMock('/course/1')
     await router.isReady()
 
@@ -134,25 +135,44 @@ describe('courseDetailView', () => {
       teacherStyle: 4.5,
     })
 
-    // 只評「收穫」5 分，其餘三項未評分
+    // 目前共有 2 則評價，但只有 1 人評 highScore=4。新增 highScore=2 後，
+    // PostgreSQL AVG 會忽略 NULL，因此正確平均是 (4 + 2) / 2 = 3；
+    // 不能用總評價數算成 (4 * 2 + 2) / 3 = 3.33。
+    vi.mocked(getCourseById).mockResolvedValueOnce({
+      id: 1,
+      name: '演算法',
+      teacher: '王大明',
+      tags: ['必修'],
+      ratings: { gain: 4.5, highScore: 3, easiness: 3, teacherStyle: 4.5 },
+      summary: {
+        overview: '',
+        targetAudience: '',
+        textbook: '',
+        prerequisites: '',
+        weeklyHours: '',
+        gradingItems: [],
+        notes: '',
+        reviewCount: 3,
+      },
+    })
+
     wrapper.findComponent(CourseDetail).vm.$emit('submitReview', {
       semester: '114-1',
       title: '[114-1] 演算法',
-      content: '只評了一項',
-      ratings: { gain: 5, highScore: null, easiness: null, teacherStyle: null },
+      content: '只評分數',
+      ratings: { gain: null, highScore: 2, easiness: null, teacherStyle: null },
       weeklyHours: null,
       textbook: null,
     })
     await flushPromises()
 
-    // 有評分的項目照常併入：(4.5 * 1 + 5) / 2 = 4.75
-    // 未評分的三項維持原平均；若把 null 當 0，會分別掉到 2、1.5、2.25
     expect(courseStore.selectedCourse?.ratings).toEqual({
-      gain: 4.75,
-      highScore: 4,
+      gain: 4.5,
+      highScore: 3,
       easiness: 3,
       teacherStyle: 4.5,
     })
+    expect(courseStore.selectedCourse?.summary?.reviewCount).toBe(3)
   })
 
   it('handles string course id from route', async () => {

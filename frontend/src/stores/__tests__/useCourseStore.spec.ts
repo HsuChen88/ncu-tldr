@@ -55,34 +55,4 @@ describe('useCourseStore', () => {
     expect(store.filteredCourses[0]?.id).toBe(1)
     expect(store.filteredCourses[1]?.id).toBe(2)
   })
-
-  it('applies review ratings and increments review count', () => {
-    const store = useCourseStore()
-    store.courses = [{
-      id: 1,
-      name: '演算法',
-      teacher: '王大明',
-      tags: [],
-      ratings: { gain: 4, highScore: 4, easiness: 4, teacherStyle: 4 },
-      summary: {
-        overview: 'x',
-        targetAudience: 'x',
-        textbook: 'x',
-        prerequisites: 'x',
-        weeklyHours: 'x',
-        gradingItems: [],
-        notes: 'x',
-        reviewCount: 3,
-      },
-    }]
-    store.applyReviewRatings(1, {
-      gain: 4.5,
-      highScore: 4.2,
-      easiness: 3.8,
-      teacherStyle: 4.6,
-    })
-    const updated = store.courses.find(c => c.id === 1)
-    expect(updated?.ratings?.gain).toBe(4.5)
-    expect(updated?.summary?.reviewCount).toBe(4)
-  })
 })

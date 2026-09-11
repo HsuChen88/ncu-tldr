@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import type { SubmitReviewInput } from '@/api/reviews'
-import type { CourseRatings } from '@/types'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import CourseDetail from '@/components/CourseDetail.vue'
@@ -62,36 +61,12 @@ async function handleSubmitComment(payload: { content: string }) {
 async function handleSubmitReview(payload: SubmitReviewInput) {
   if (!courseStore.selectedCourse)
     return
-  const selected = courseStore.selectedCourse
-  if (payload.ratings) {
-    const reviewCount = selected.summary?.reviewCount ?? 0
-    const submitted = payload.ratings
 
-    // 樂觀更新：只把「這次真的有評分」的項目併入平均。
-    // 未評分項目維持原平均，否則 null 會被當成 0 拉低分數。
-    const foldRating = (field: keyof CourseRatings): number => {
-      const current = selected.ratings?.[field] ?? 0
-      const value = submitted[field]
-      if (value === null)
-        return current
-      return Number((((current * reviewCount) + value) / (reviewCount + 1)).toFixed(2))
-    }
+  await reviewStore.submitReview(courseId.value, payload)
 
-    courseStore.applyReviewRatings(courseId.value, {
-      gain: foldRating('gain'),
-      highScore: foldRating('highScore'),
-      easiness: foldRating('easiness'),
-      teacherStyle: foldRating('teacherStyle'),
-    })
-  }
-  await reviewStore.submitReview(courseId.value, {
-    semester: payload.semester,
-    title: payload.title,
-    content: payload.content,
-    ratings: payload.ratings,
-    weeklyHours: payload.weeklyHours,
-    textbook: payload.textbook,
-  })
+  // 課程平均由 PostgreSQL AVG 計算，且每個 nullable 評分欄位的樣本數不同。
+  // 送出成功後重新取得 server aggregate，避免前端維護另一套不完整的統計邏輯。
+  await courseStore.fetchCourseById(courseId.value)
 }
 
 watch(courseId, loadData)

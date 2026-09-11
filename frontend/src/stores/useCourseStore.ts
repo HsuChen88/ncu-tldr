@@ -1,4 +1,4 @@
-import type { Course, CourseRatings, SortCriterion, TimeSlot } from '@/types'
+import type { Course, SortCriterion, TimeSlot } from '@/types'
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import { getCourseById, getCourses } from '@/api/courses'
@@ -98,27 +98,12 @@ export const useCourseStore = defineStore('course', () => {
     sortCriteria.value = criteria
   }
 
-  function applyReviewRatings(courseId: number, nextRatings: CourseRatings): void {
-    courses.value = courses.value.map((course) => {
-      if (course.id !== courseId)
-        return course
-      return {
-        ...course,
-        ratings: { ...nextRatings },
-        summary: course.summary
-          ? { ...course.summary, reviewCount: course.summary.reviewCount + 1 }
-          : course.summary,
-      }
-    })
-  }
-
   return {
     courses,
     fetchCourseById,
     fetchCourses,
     filteredCourses,
     isLoading,
-    applyReviewRatings,
     searchQuery,
     selectedCourse,
     selectedSlots,
