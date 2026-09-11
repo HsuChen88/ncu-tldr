@@ -1,0 +1,88 @@
+import type { Post } from '@/api/posts'
+import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createPost, getBoards, getPosts } from '@/api/posts'
+import PostBubble from '../PostBubble.vue'
+import PostFeed from '../PostFeed.vue'
+import PostForm from '../PostForm.vue'
+
+const { push } = vi.hoisted(() => ({ push: vi.fn() }))
+vi.mock('vue-router', () => ({ useRouter: () => ({ push }) }))
+vi.mock('@/api/posts', () => ({ getPosts: vi.fn(), getBoards: vi.fn(), createPost: vi.fn() }))
+const posts: Post[] = [1, 2].map(id => ({ id, title: `文章 ${id}`, board: '閒聊', author: '範例文章', content: '<script>unsafe</script>', is_demo: true, created_at: '2026-09-12T00:00:00Z' }))
+const global = { stubs: { RouterLink: RouterLinkStub } }
+
+beforeEach(() => {
+  vi.mocked(getPosts).mockResolvedValue(posts)
+  vi.mocked(getBoards).mockResolvedValue(['校園生活', '閒聊'])
+})
+afterEach(() => {
+  vi.useRealTimers()
+  vi.clearAllMocks()
+})
+
+describe('forum', () => {
+  it('rotates after six seconds, pauses on hover/focus and clears its timer', async () => {
+    vi.useFakeTimers()
+    const wrapper = mount(PostBubble, { global })
+    await flushPromises()
+    expect(wrapper.text()).toContain('文章 1')
+    await vi.advanceTimersByTimeAsync(6000)
+    expect(wrapper.text()).toContain('文章 2')
+    expect(wrapper.findComponent(RouterLinkStub).props('to')).toEqual({ name: 'post-detail', params: { id: 2 } })
+    await wrapper.trigger('mouseenter')
+    await vi.advanceTimersByTimeAsync(12000)
+    expect(wrapper.text()).toContain('文章 2')
+    await wrapper.trigger('mouseleave')
+    await wrapper.trigger('focusin')
+    await vi.advanceTimersByTimeAsync(6000)
+    expect(wrapper.text()).toContain('文章 2')
+    await wrapper.trigger('focusout')
+    await vi.advanceTimersByTimeAsync(6000)
+    expect(wrapper.text()).toContain('文章 1')
+    await wrapper.get('button').trigger('click')
+    await vi.advanceTimersByTimeAsync(6000)
+    expect(wrapper.text()).toContain('文章 1')
+    wrapper.unmount()
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('keeps a bubble visible when empty or failed and retries', async () => {
+    vi.mocked(getPosts).mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce([])
+    const wrapper = mount(PostBubble, { global })
+    await flushPromises()
+    expect(wrapper.text()).toContain('文章暫時無法載入')
+    await wrapper.get('button').trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('來分享第一篇文章')
+    wrapper.unmount()
+  })
+
+  it('filters the feed by board and renders user content as text', async () => {
+    const wrapper = mount(PostFeed, { props: { board: '' }, global })
+    await flushPromises()
+    expect(wrapper.find('script').exists()).toBe(false)
+    expect(wrapper.text()).toContain('<script>unsafe</script>')
+    await wrapper.setProps({ board: '閒聊' })
+    await flushPromises()
+    expect(getPosts).toHaveBeenLastCalledWith('閒聊', 0, 21)
+    wrapper.unmount()
+  })
+
+  it('preserves a failed draft and navigates after a successful retry', async () => {
+    vi.mocked(createPost).mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(posts[0]!)
+    const wrapper = mount(PostForm, { global })
+    await flushPromises()
+    await wrapper.get('input').setValue(' 我的分享 ')
+    await wrapper.get('textarea').setValue('文章內容')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(wrapper.get('input').element.value).toBe(' 我的分享 ')
+    expect(wrapper.get('[role="alert"]').text()).toContain('內容已保留')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(createPost).toHaveBeenLastCalledWith({ board: '校園生活', title: '我的分享', content: '文章內容' })
+    expect(push).toHaveBeenCalledWith({ name: 'post-detail', params: { id: 1 } })
+    wrapper.unmount()
+  })
+})
