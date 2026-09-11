@@ -1,18 +1,24 @@
 <script setup lang="ts">
-import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
+import { computed, nextTick, onUnmounted, ref, shallowRef, useTemplateRef, watch } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import { resendVerification } from '@/api/auth'
-import { ApiError } from '@/api/client'
+import { ApiError, NETWORK_ERROR_STATUS } from '@/api/client'
 import { useFormValidation } from '@/composables/useFormValidation'
 import { loginSchema } from '@/schemas'
 import { useAuthStore } from '@/stores/useAuthStore'
-import { useErrorStore } from '@/stores/useErrorStore'
+
+interface LoginError {
+  title: string
+  message: string
+  showRegistrationHint?: boolean
+}
 
 const router = useRouter()
 const authStore = useAuthStore()
-const errorStore = useErrorStore()
 const showUnverified = ref(false)
 const unverifiedEmail = ref('')
+const loginError = shallowRef<LoginError | null>(null)
+const loginErrorRef = useTemplateRef<HTMLElement>('loginError')
 const RESEND_COUNTDOWN_SECONDS = 30
 const countdown = ref(RESEND_COUNTDOWN_SECONDS)
 const isResending = ref(false)
@@ -27,6 +33,13 @@ const { form, errors, validateAll, touchField, getFieldError } = useFormValidati
   {
     email: '',
     password: '',
+  },
+)
+
+watch(
+  () => [form.email, form.password],
+  () => {
+    loginError.value = null
   },
 )
 
@@ -61,25 +74,36 @@ onUnmounted(() => {
     clearInterval(countdownTimer)
 })
 
-function getLoginError(err: unknown): { title: string, message: string } {
+function getLoginError(err: unknown): LoginError {
   if (err instanceof ApiError) {
     switch (err.status) {
+      case NETWORK_ERROR_STATUS:
+        return { title: '無法連線', message: '請檢查網路連線後再試一次。' }
       case 401:
-        return { title: '帳號或密碼錯誤', message: '請確認電子信箱和密碼是否正確，並再試一次。' }
+        return {
+          title: '帳號或密碼不正確',
+          message: '請重新確認學校信箱與密碼；如果還沒有帳號，可以先建立一個。',
+          showRegistrationHint: true,
+        }
       case 404:
-        return { title: '找不到此帳號', message: '請確認電子信箱是否正確，或前往註冊頁面建立新帳號。' }
+        return {
+          title: '無法使用這組資料登入',
+          message: '請重新確認學校信箱與密碼；如果還沒有帳號，可以先建立一個。',
+          showRegistrationHint: true,
+        }
       case 422:
-        return { title: '輸入資料有誤', message: err.message || '請確認填寫的資料格式是否正確。' }
+        return { title: '輸入資料有誤', message: '請確認信箱格式與密碼內容後再試一次。' }
       case 429:
-        return { title: '嘗試次數過多', message: '您已多次嘗試登入失敗，請稍後再試。' }
+        return { title: '嘗試次數過多', message: '為了保護帳號安全，請稍等幾分鐘後再試。' }
       default:
-        return { title: '登入失敗', message: err.message || '發生了一些問題，請稍後再試。' }
+        return { title: '目前無法登入', message: '服務暫時發生問題，請稍後再試。' }
     }
   }
-  return { title: '哎呀，出了點小狀況', message: '無法連線到伺服器，請稍後再試。' }
+  return { title: '無法連線', message: '請檢查網路連線後再試一次。' }
 }
 
 async function handleSubmit() {
+  loginError.value = null
   if (!validateAll())
     return
 
@@ -94,10 +118,16 @@ async function handleSubmit() {
       showUnverified.value = true
     }
     else {
-      const { title, message } = getLoginError(err)
-      errorStore.show({ title, message, context: { message: `login failed: ${title}` } })
+      loginError.value = getLoginError(err)
+      await nextTick()
+      loginErrorRef.value?.focus()
     }
   }
+}
+
+function returnToLogin() {
+  showUnverified.value = false
+  resentSuccess.value = false
 }
 
 async function handleResend() {
@@ -139,6 +169,9 @@ async function handleResend() {
             >
               {{ resendButtonLabel }}
             </button>
+            <button class="unverified-panel__back" type="button" @click="returnToLogin">
+              使用其他帳號登入
+            </button>
           </div>
         </template>
         <template v-else>
@@ -160,6 +193,9 @@ async function handleResend() {
             >
               {{ resendButtonLabel }}
             </button>
+            <button class="unverified-panel__back" type="button" @click="returnToLogin">
+              使用其他帳號登入
+            </button>
           </div>
         </template>
       </template>
@@ -172,6 +208,32 @@ async function handleResend() {
         </p>
 
         <form class="auth-form" @submit.prevent="handleSubmit">
+          <div
+            v-if="loginError"
+            id="login-error"
+            ref="loginError"
+            class="auth-form__login-error"
+            role="alert"
+            tabindex="-1"
+          >
+            <span class="auth-form__login-error-icon" aria-hidden="true">!</span>
+            <div>
+              <p class="auth-form__login-error-title">
+                {{ loginError.title }}
+              </p>
+              <p class="auth-form__login-error-message">
+                {{ loginError.message }}
+                <RouterLink
+                  v-if="loginError.showRegistrationHint"
+                  to="/register"
+                  class="auth-form__login-error-link"
+                >
+                  立即註冊
+                </RouterLink>
+              </p>
+            </div>
+          </div>
+
           <div class="auth-form__field">
             <label for="login-email" class="auth-form__label">
               電子信箱
@@ -182,11 +244,13 @@ async function handleResend() {
               type="email"
               class="auth-form__input"
               :class="{ 'auth-form__input--error': getFieldError('email') }"
+              :aria-describedby="getFieldError('email') ? 'login-email-error' : undefined"
+              :aria-invalid="Boolean(getFieldError('email'))"
               placeholder="11xxxxxxx@cc.ncu.edu.tw"
               autocomplete="email"
               @blur="touchField('email')"
             >
-            <p v-if="getFieldError('email')" class="auth-form__field-error">
+            <p v-if="getFieldError('email')" id="login-email-error" class="auth-form__field-error">
               {{ getFieldError('email') }}
             </p>
           </div>
@@ -201,11 +265,13 @@ async function handleResend() {
               type="password"
               class="auth-form__input"
               :class="{ 'auth-form__input--error': getFieldError('password') }"
+              :aria-describedby="getFieldError('password') ? 'login-password-error' : undefined"
+              :aria-invalid="Boolean(getFieldError('password'))"
               placeholder="請輸入密碼"
               autocomplete="current-password"
               @blur="touchField('password')"
             >
-            <p v-if="getFieldError('password')" class="auth-form__field-error">
+            <p v-if="getFieldError('password')" id="login-password-error" class="auth-form__field-error">
               {{ getFieldError('password') }}
             </p>
           </div>
@@ -315,6 +381,55 @@ async function handleResend() {
   display: flex;
   flex-direction: column;
   gap: var(--spacing-xs);
+}
+
+.auth-form__login-error {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--spacing-sm);
+  padding: var(--spacing-md);
+  color: var(--color-error, #9f2d24);
+  background: rgba(192, 57, 43, 0.08);
+  border: 1px solid rgba(192, 57, 43, 0.22);
+  border-radius: var(--radius-md);
+}
+
+.auth-form__login-error:focus {
+  outline: 2px solid var(--color-error, #c0392b);
+  outline-offset: 2px;
+}
+
+.auth-form__login-error-icon {
+  display: grid;
+  flex: 0 0 22px;
+  place-content: center;
+  width: 22px;
+  height: 22px;
+  margin-top: 1px;
+  color: white;
+  font-size: var(--font-size-sm);
+  font-weight: 700;
+  line-height: 1;
+  background: var(--color-error, #c0392b);
+  border-radius: 50%;
+}
+
+.auth-form__login-error-title {
+  margin-bottom: 2px;
+  font-size: var(--font-size-sm);
+  font-weight: 700;
+}
+
+.auth-form__login-error-message {
+  font-size: var(--font-size-xs);
+  line-height: 1.55;
+}
+
+.auth-form__login-error-link {
+  margin-left: 4px;
+  color: inherit;
+  font-weight: 700;
+  text-underline-offset: 2px;
 }
 
 .auth-form__label {
@@ -527,6 +642,20 @@ async function handleResend() {
 
 .unverified-panel__btn {
   margin-top: var(--spacing-sm);
+}
+
+.unverified-panel__back {
+  padding: var(--spacing-xs);
+  color: var(--color-accent-primary);
+  font-size: var(--font-size-sm);
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+
+.unverified-panel__back:hover {
+  color: var(--color-text-primary);
+  text-decoration: underline;
 }
 
 @media (max-width: 480px) {
