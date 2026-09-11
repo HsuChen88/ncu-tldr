@@ -1,17 +1,11 @@
 <script setup lang="ts">
 import type { CourseRatings } from '@/types'
 
-import { computed } from 'vue'
 import StarRating from './StarRating.vue'
 
-const props = defineProps<{
+defineProps<{
   ratings: CourseRatings
 }>()
-
-const overallRating = computed(() => {
-  const { gain, highScore, easiness, teacherStyle } = props.ratings
-  return (gain + highScore + easiness + teacherStyle) / 4
-})
 </script>
 
 <template>
@@ -20,39 +14,26 @@ const overallRating = computed(() => {
       星星評價
     </h2>
 
-    <div class="rating-card__headline">
-      <p class="rating-card__score">
-        <span class="rating-card__score-value">{{ overallRating.toFixed(1) }}</span>
-        <span class="rating-card__score-max">/ 5</span>
-      </p>
-    </div>
-
-    <StarRating class="rating-card__overall-stars" :rating="overallRating" size="lg" />
-
-    <p class="rating-card__subtitle">
-      經使用者可信度加權平均
-    </p>
-
     <div class="rating-card__metrics" aria-label="評分細項">
       <StarRating
         :rating="ratings.gain"
         label="收穫"
-        size="sm"
+        size="md"
       />
       <StarRating
         :rating="ratings.highScore"
         label="分數"
-        size="sm"
+        size="md"
       />
       <StarRating
         :rating="ratings.easiness"
         label="輕鬆"
-        size="sm"
+        size="md"
       />
       <StarRating
         :rating="ratings.teacherStyle"
         label="教師風格"
-        size="sm"
+        size="md"
       />
     </div>
   </section>
@@ -79,52 +60,11 @@ const overallRating = computed(() => {
   letter-spacing: 0.03em;
 }
 
-.rating-card__headline {
-  margin-top: var(--spacing-md);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--spacing-sm);
-}
-
-.rating-card__overall-stars {
-  justify-content: center;
-  margin-top: var(--spacing-sm);
-}
-
-.rating-card__score {
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
-  color: #111111;
-}
-
-.rating-card__score-value {
-  font-size: 42px;
-  font-weight: 800;
-  letter-spacing: -0.03em;
-  line-height: 1;
-}
-
-.rating-card__score-max {
-  font-size: 22px;
-  font-weight: 700;
-  line-height: 1;
-}
-
-.rating-card__subtitle {
-  margin-top: var(--spacing-sm);
-  text-align: center;
-  color: var(--color-text-secondary);
-  font-size: var(--font-size-sm);
-  font-weight: 500;
-}
-
 .rating-card__metrics {
-  margin-top: var(--spacing-lg);
+  margin-top: var(--spacing-xl);
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: var(--spacing-xs);
+  gap: var(--spacing-md);
 }
 </style>
