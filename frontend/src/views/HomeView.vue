@@ -6,6 +6,7 @@ import { useRouter } from 'vue-router'
 import CourseFilterSort from '@/components/CourseFilterSort.vue'
 import CourseGrid from '@/components/CourseGrid.vue'
 import CoursePagination from '@/components/CoursePagination.vue'
+import PostBubble from '@/components/forum/PostBubble.vue'
 import SavedCoursesPanel from '@/components/SavedCoursesPanel.vue'
 import SearchBar from '@/components/SearchBar.vue'
 import TimeSlotButton from '@/components/TimeSlotButton.vue'
@@ -86,6 +87,7 @@ function handleWishCourseSelect(course: WishCourse) {
 
 <template>
   <div class="main__container">
+    <PostBubble />
     <!-- 左側：許願池 -->
     <WishingWell @select-course="handleWishCourseSelect" />
 
