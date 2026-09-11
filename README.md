@@ -94,7 +94,7 @@ branch protection 只需要保護 `ci` 一項：
 | `backend-lint` | Ruff lint 與 format check |
 | `backend-test` | pytest（PostgreSQL service container） |
 | `backend-migrations` | 空資料庫 `alembic upgrade head` 與 `downgrade base` |
-| `backend-migration-upgrade` | 從 base ref 的 head 帶代表性資料升到本 commit 的 head |
+| `backend-migration-upgrade` | migration 有變更時，從 base ref 的 head 帶代表性資料升級；若 head 未前進則失敗 |
 | `compose-config` | dev／prod Compose 可解析，且 prod 不含 RedisInsight |
 | `docker-build` | backend/frontend production image；僅在 `main` push 執行，PR 會 skip |
 

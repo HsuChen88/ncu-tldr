@@ -239,7 +239,22 @@ jobs:
             echo "sha=${BASE_SHA}" >> "$GITHUB_OUTPUT"
           fi
 
+      - name: Detect migration changes
+        id: migration_change
+        env:
+          BASE_SHA: ${{ steps.base.outputs.sha }}
+        run: |
+          set -euo pipefail
+          if git diff --quiet "${BASE_SHA}" HEAD -- alembic/versions; then
+            echo "required=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::No Alembic version changes; previous-head upgrade is not applicable."
+          else
+            echo "required=true" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Upgrade to the base ref's head
+        id: base_schema
+        if: steps.migration_change.outputs.required == 'true'
         run: |
           set -euo pipefail
           # 必須整個目錄換掉：git checkout <ref> -- alembic 只會覆寫，
@@ -247,20 +262,45 @@ jobs:
           rm -rf alembic
           git checkout ${{ steps.base.outputs.sha }} -- alembic
           uv run alembic upgrade head
-          echo "previous head = $(uv run alembic current 2>/dev/null)"
+          base_heads="$(uv run alembic current 2>/dev/null | awk '{print $1}' | sort | paste -sd, -)"
+          if [ -z "${base_heads}" ]; then
+            echo "::error::Base migrations produced no Alembic head"
+            exit 1
+          fi
+          echo "heads=${base_heads}" >> "$GITHUB_OUTPUT"
+          echo "previous heads = ${base_heads}"
 
       - name: Load representative data
+        if: steps.migration_change.outputs.required == 'true'
         run: uv run python scripts/ci/migration_data.py load
 
       - name: Upgrade to this commit's head
+        if: steps.migration_change.outputs.required == 'true'
+        env:
+          BASE_HEADS: ${{ steps.base_schema.outputs.heads }}
         run: |
           set -euo pipefail
           rm -rf alembic
           git checkout HEAD -- alembic
+          current_heads="$(uv run alembic heads 2>/dev/null | awk '{print $1}' | sort | paste -sd, -)"
+          if [ -z "${current_heads}" ]; then
+            echo "::error::Current migrations define no Alembic head"
+            exit 1
+          fi
+          if [ "${current_heads}" = "${BASE_HEADS}" ]; then
+            echo "::error::Migration files changed but Alembic head stayed at ${current_heads}; add a forward migration."
+            exit 1
+          fi
           uv run alembic upgrade head
-          echo "current head = $(uv run alembic current 2>/dev/null)"
+          applied_heads="$(uv run alembic current 2>/dev/null | awk '{print $1}' | sort | paste -sd, -)"
+          if [ "${applied_heads}" != "${current_heads}" ]; then
+            echo "::error::Database heads (${applied_heads}) do not match current migration heads (${current_heads})"
+            exit 1
+          fi
+          echo "current heads = ${current_heads}"
 
       - name: Verify the data survived
+        if: steps.migration_change.outputs.required == 'true'
         run: uv run python scripts/ci/migration_data.py verify
 
   # Compose 檔本身能不能解析。很快，所以不做 path filter，一律執行。
