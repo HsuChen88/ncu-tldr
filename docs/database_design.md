@@ -148,6 +148,16 @@ erDiagram
         TIMESTAMPTZ created_at      "NOT NULL, default now()"
     }
 
+    posts {
+        INT         id          PK  "autoincrement"
+        VARCHAR32   board           "NOT NULL: 校園生活 | 選課討論 | 課業交流 | 閒聊"
+        VARCHAR120  title           "NOT NULL, 1–120 trimmed"
+        TEXT        content         "NOT NULL, 1–10000 trimmed"
+        UUID        user_id     FK  "nullable → users.id SET NULL"
+        BOOLEAN     is_demo         "NOT NULL, default false"
+        TIMESTAMPTZ created_at      "NOT NULL, default now()"
+    }
+
     review_reactions {
         UUID        user_id     PK  "FK → users.id CASCADE"
         INT         review_id   PK  "FK → reviews.id CASCADE"
@@ -200,6 +210,7 @@ erDiagram
     users                   ||--o{ wishlist                    : "saves"
     users                   ||--o{ review_reactions            : "reacts"
     users                   ||--o{ comment_reactions           : "reacts"
+    users                   ||--o{ posts                       : "writes"
     users                   ||--o{ error_reports               : "reports"
 
     colleges                ||--o{ departments                 : "contains"
@@ -232,7 +243,7 @@ erDiagram
 
 Reaction values in `review_reactions.reaction` and `comment_reactions.reaction` are stored as `SMALLINT` where `1` = like and `-1` = dislike.
 
-`error_reports.source` and `error_reports.status` are `VARCHAR` guarded by `CHECK` constraints rather than PostgreSQL enums, so new triage states need no type migration.
+`error_reports.source` and `error_reports.status` are `VARCHAR` guarded by `CHECK` constraints rather than PostgreSQL enums, so new triage states need no type migration. `posts.board` follows the same pattern.
 
 ### Soft-Delete Pattern
 
@@ -256,11 +267,22 @@ Reaction values in `review_reactions.reaction` and `comment_reactions.reaction` 
 | `error_reports` | `idx_error_reports_created_at` | `created_at DESC` |
 | `error_reports` | `idx_error_reports_status` | `status` |
 | `error_reports` | `idx_error_reports_error_id` | `error_id` |
+| `posts` | `idx_posts_created_id` | `created_at`, `id` |
+| `posts` | `idx_posts_board_created_id` | `board`, `created_at`, `id` |
 
 ### `metadata` Table
 
 Singleton table enforced by `CHECK (id = 1)`.  
 Tracks the current course-data version and the timestamp of the last sync from the upstream course registry.
+
+### `posts` Table
+
+Forum posts, one row per article. `board` is constrained to the four fixed boards, and the
+composite indexes match the newest-first listing with and without a board filter.
+
+`is_demo` marks the seeded example articles from migration v25; they have no `user_id` and the
+API renders their author as「範例文章」. A post whose author is deleted keeps the row and reads
+as「已刪除的使用者」.
 
 ### `error_reports` Table
 
@@ -274,6 +296,27 @@ Holds both halves of the error-reporting flow and is read by `/admin-console`:
 user report raised from that same failure carries it back, so both rows group under one id.
 `user_id` is nullable because unauthenticated visitors can still report.
 
+### `posts` Table
+
+Forum articles are stored in PostgreSQL. The four initial boards are `校園生活`,
+`選課討論`, `課業交流`, and `閒聊`, enforced by `ck_posts_board`.
+
+| Column | Type | Rules |
+|--------|------|-------|
+| `id` | integer | Generated primary key |
+| `board` | varchar(32) | Required; one of the four boards |
+| `title` | varchar(120) | Required; trimmed length 1–120 |
+| `content` | text | Required; trimmed length 1–10,000; rendered as plain text |
+| `user_id` | UUID | Nullable FK to users; `SET NULL` on deletion |
+| `is_demo` | boolean | Defaults to false; only seeded examples set this to true |
+| `created_at` | timestamptz | Required; defaults to database time |
+
+Indexes `idx_posts_created_id(created_at, id)` and
+`idx_posts_board_created_id(board, created_at, id)` support newest-first lists.
+Migration v25 adds four labeled example posts without creating fake user accounts.
+The create API accepts only board, title, and content and derives authorship from
+the authenticated user. Public reading exposes display names, never email addresses.
+
 ### Cascade Rules
 
 | Relationship | On Delete |
@@ -281,6 +324,8 @@ user report raised from that same failure carries it back, so both rows group un
 | `courses` → child tables (`reviews`, `comments`, `course_teachers`, …) | `CASCADE` |
 | `users` → `reviews.user_id` | `SET NULL` (review is preserved, author anonymised) |
 | `users` → `comments.user_id` | `SET NULL` |
+| `users` → `posts.user_id` | `SET NULL` (article is preserved) |
 | `users` → `error_reports.user_id` | `SET NULL` (report is preserved, reporter anonymised) |
+| `users` → `posts.user_id` | `SET NULL` (post is preserved, author anonymised) |
 | `users` → `refresh_tokens`, `email_verification_tokens`, `wishlist` | `CASCADE` |
 | `colleges` → `departments` | `CASCADE` |
