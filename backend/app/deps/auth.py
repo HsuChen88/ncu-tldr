@@ -32,6 +32,15 @@ async def get_current_user(
     return user
 
 
+async def get_current_admin(current_user: User = Depends(get_current_user)) -> User:
+    """Gate for /api/v1/admin/* — the caller must be a logged-in user flagged as admin."""
+    if not current_user.is_admin:
+        logger.warning("Admin authorization denied user_id=%s", current_user.id)
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Admin privileges required")
+    logger.debug("Admin authorized user_id=%s", current_user.id)
+    return current_user
+
+
 async def get_optional_user(
     access_token: str | None = Cookie(default=None),
     db: AsyncSession = Depends(get_db),

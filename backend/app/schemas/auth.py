@@ -44,4 +44,5 @@ class UserOut(BaseModel):
     email: str
     display_name: str = Field(alias="displayName")
     is_active: bool = Field(alias="isActive")
+    is_admin: bool = Field(alias="isAdmin")
     email_verified: bool = Field(alias="emailVerified")

@@ -9,6 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.api.v1.router import api_router
 from app.config import get_settings
 from app.core.app_logging import setup_logging
+from app.core.exception_handlers import register_exception_handlers
 
 settings = get_settings()
 setup_logging(settings)
@@ -31,6 +32,9 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title=settings.app_name, version=settings.app_version, lifespan=lifespan)
+# Registered before CORS on purpose — Starlette runs the last-added middleware outermost,
+# so CORS must wrap the error capture for 500 responses to keep their CORS headers.
+register_exception_handlers(app)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins,

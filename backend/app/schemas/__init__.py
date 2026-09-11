@@ -15,6 +15,13 @@ from app.schemas.course import (
 from app.schemas.course import (
     RatingsOut as CourseRatingsOut,
 )
+from app.schemas.error_report import (
+    ErrorReportCreate,
+    ErrorReportCreated,
+    ErrorReportOut,
+    ErrorReportPage,
+    ErrorReportUpdate,
+)
 from app.schemas.review import (
     CourseCommentOut,
     RatingsIn,
@@ -41,5 +48,10 @@ __all__ = [
     "RatingsIn",
     "ReviewRatingsOut",
     "CommentCreate",
+    "ErrorReportCreate",
+    "ErrorReportCreated",
+    "ErrorReportOut",
+    "ErrorReportPage",
+    "ErrorReportUpdate",
     "WishCourseOut",
 ]

@@ -1,9 +1,22 @@
 import logging
+import uuid
 
-from fastapi import APIRouter, Body, Depends, Header, HTTPException
+from fastapi import APIRouter, Body, Depends, Header, HTTPException, Query
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
+from app.db.deps import get_db
 from app.deps.arq import ArqDep
+from app.deps.auth import get_current_admin
+from app.models.user import User
+from app.schemas.error_report import (
+    ErrorReportOut,
+    ErrorReportPage,
+    ErrorReportSource,
+    ErrorReportStatus,
+    ErrorReportUpdate,
+)
+from app.services.error_report_service import error_report_service
 
 router = APIRouter(tags=["admin"])
 logger = logging.getLogger(__name__)
@@ -23,3 +36,58 @@ async def sync_courses(arq: ArqDep, payload: dict = Body(...)):
     job_id = job.job_id if job else None
     logger.info("sync_courses_task enqueued job_id=%s", job_id)
     return {"status": "accepted", "message": "Job queued", "job_id": job_id}
+
+
+@router.get("/error-reports", response_model=ErrorReportPage)
+async def list_error_reports(
+    status: ErrorReportStatus | None = Query(default=None),
+    source: ErrorReportSource | None = Query(default=None),
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    db: AsyncSession = Depends(get_db),
+    admin: User = Depends(get_current_admin),
+):
+    """Newest-first page of user reports and automatic server-error records."""
+    logger.debug("List error reports endpoint admin_id=%s status=%s", admin.id, status)
+    items, total = await error_report_service.list_reports(
+        db,
+        report_status=status,
+        source=source,
+        limit=limit,
+        offset=offset,
+    )
+    return ErrorReportPage(
+        items=[ErrorReportOut.model_validate(item) for item in items],
+        total=total,
+    )
+
+
+@router.get("/error-reports/stats", response_model=dict[str, int])
+async def error_report_stats(
+    db: AsyncSession = Depends(get_db),
+    admin: User = Depends(get_current_admin),
+):
+    logger.debug("Error report stats endpoint admin_id=%s", admin.id)
+    return await error_report_service.status_counts(db)
+
+
+@router.get("/error-reports/{report_id}", response_model=ErrorReportOut)
+async def get_error_report(
+    report_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    admin: User = Depends(get_current_admin),
+):
+    logger.debug("Get error report endpoint admin_id=%s report_id=%s", admin.id, report_id)
+    return ErrorReportOut.model_validate(await error_report_service.get_report(db, report_id))
+
+
+@router.patch("/error-reports/{report_id}", response_model=ErrorReportOut)
+async def update_error_report(
+    report_id: uuid.UUID,
+    payload: ErrorReportUpdate,
+    db: AsyncSession = Depends(get_db),
+    admin: User = Depends(get_current_admin),
+):
+    logger.info("Update error report admin_id=%s report_id=%s", admin.id, report_id)
+    report = await error_report_service.update_report(db, report_id, payload)
+    return ErrorReportOut.model_validate(report)
