@@ -23,6 +23,7 @@ describe('useAuthStore', () => {
       email: 'demo@cc.ncu.edu.tw',
       displayName: 'Demo',
       isActive: true,
+      isAdmin: false,
       emailVerified: true,
     })
 
@@ -50,6 +51,7 @@ describe('useAuthStore', () => {
       email: 'demo@cc.ncu.edu.tw',
       displayName: 'Demo',
       isActive: true,
+      isAdmin: false,
       emailVerified: true,
     })
 
