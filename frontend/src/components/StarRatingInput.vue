@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
+import RatingStar from './RatingStar.vue'
 
 interface Props {
   modelValue: number
@@ -50,9 +51,7 @@ function getStarState(starIndex: number): 'full' | 'empty' {
         @mouseenter="hoverIndex = i"
         @click="selectStar(i)"
       >
-        <svg viewBox="0 0 24 24" fill="currentColor">
-          <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" />
-        </svg>
+        <RatingStar :fill="(hoverIndex >= 0 ? hoverIndex : modelValue) - (i - 1)" />
       </button>
     </div>
   </div>
@@ -75,7 +74,7 @@ function getStarState(starIndex: number): 'full' | 'empty' {
 
 .star-input__stars {
   display: flex;
-  gap: 2px;
+  gap: var(--spacing-xs);
 }
 
 .star-input__btn {
@@ -91,18 +90,5 @@ function getStarState(starIndex: number): 'full' | 'empty' {
 
 .star-input__btn:hover {
   transform: scale(1.2);
-}
-
-.star-input__btn--full {
-  color: var(--color-star-filled);
-}
-
-.star-input__btn--empty {
-  color: var(--color-star-empty);
-}
-
-.star-input__btn svg {
-  width: 100%;
-  height: 100%;
 }
 </style>

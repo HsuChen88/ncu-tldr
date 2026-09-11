@@ -1,5 +1,7 @@
 <script setup lang="ts">
-// StarRating 元件 - 星星評分顯示
+import { computed } from 'vue'
+import RatingStar from './RatingStar.vue'
+
 interface Props {
   rating: number
   maxRating?: number
@@ -13,17 +15,7 @@ const props = withDefaults(defineProps<Props>(), {
   label: '',
 })
 
-// 計算星星狀態
-function getStarFill(index: number): 'full' | 'half' | 'empty' {
-  const rating = props.rating
-  if (rating >= index + 1) {
-    return 'full'
-  }
-  else if (rating >= index + 0.5) {
-    return 'half'
-  }
-  return 'empty'
-}
+const displayRating = computed(() => Number.isFinite(props.rating) ? Math.min(props.maxRating, Math.max(0, props.rating)) : 0)
 </script>
 
 <template>
@@ -31,49 +23,16 @@ function getStarFill(index: number): 'full' | 'half' | 'empty' {
     class="star-rating"
     :class="`star-rating--${size}`"
     role="img"
-    :aria-label="`${label ? `${label}: ` : ''}${rating} 顆星，滿分 ${maxRating} 顆星`"
+    :aria-label="`${label ? `${label}: ` : ''}${displayRating} 顆星，滿分 ${maxRating} 顆星`"
   >
     <span v-if="label" class="star-rating__label">{{ label }}</span>
     <div class="star-rating__stars">
-      <span
+      <RatingStar
         v-for="i in maxRating"
         :key="i"
         class="star-rating__star"
-        :class="`star-rating__star--${getStarFill(i - 1)}`"
-      >
-        <!-- 實心星星 -->
-        <svg
-          v-if="getStarFill(i - 1) === 'full'"
-          viewBox="0 0 24 24"
-          fill="currentColor"
-        >
-          <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" />
-        </svg>
-        <!-- 半星 -->
-        <svg
-          v-else-if="getStarFill(i - 1) === 'half'"
-          viewBox="0 0 24 24"
-        >
-          <defs>
-            <linearGradient :id="`half-${i}`">
-              <stop offset="50%" stop-color="var(--color-star-filled)" />
-              <stop offset="50%" stop-color="var(--color-star-empty)" />
-            </linearGradient>
-          </defs>
-          <path
-            :fill="`url(#half-${i})`"
-            d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"
-          />
-        </svg>
-        <!-- 空心星星 -->
-        <svg
-          v-else
-          viewBox="0 0 24 24"
-          fill="currentColor"
-        >
-          <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" />
-        </svg>
-      </span>
+        :fill="displayRating - (i - 1)"
+      />
     </div>
   </div>
 </template>
@@ -97,26 +56,6 @@ function getStarFill(index: number): 'full' | 'half' | 'empty' {
   align-items: center;
   justify-content: flex-start; /* 星星區靠左對齊 */
   gap: var(--spacing-xs);
-}
-
-.star-rating__star {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: transform var(--transition-fast);
-}
-
-.star-rating__star svg {
-  width: 100%;
-  height: 100%;
-}
-
-.star-rating__star--full {
-  color: var(--color-star-filled);
-}
-
-.star-rating__star--empty {
-  color: var(--color-star-empty);
 }
 
 /* 尺寸變體 */

@@ -11,6 +11,17 @@ const mockRatings: CourseRatings = {
 }
 
 describe('courseStarEvaluation', () => {
+  it('renders fractional stars for the overall rating and each metric', () => {
+    const wrapper = mount(CourseStarEvaluation, {
+      props: { ratings: { gain: 3.7, highScore: 3.7, easiness: 3.7, teacherStyle: 3.7 } },
+    })
+    const ratings = wrapper.findAll('.star-rating')
+    expect(ratings).toHaveLength(5)
+    for (const rating of ratings) {
+      expect(rating.findAll('linearGradient')[3]?.find('stop').attributes('offset')).toBe('70%')
+    }
+  })
+
   it('renders title', () => {
     const wrapper = mount(CourseStarEvaluation, {
       props: { ratings: mockRatings },

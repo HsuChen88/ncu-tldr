@@ -2,6 +2,7 @@
 import type { CourseComment } from '@/types'
 import { computed, ref } from 'vue'
 import { reactToReview } from '@/api/likes'
+import StarRating from './StarRating.vue'
 
 const props = defineProps<{
   review: CourseComment
@@ -103,13 +104,14 @@ const formattedDate = computed(() => {
       <span class="rc__date">{{ formattedDate }}</span>
     </div>
     <div v-if="ratingEntries.length" class="rc__ratings">
-      <span
+      <div
         v-for="entry in ratingEntries"
         :key="entry.label"
         class="rc__rating-badge"
       >
-        ★ {{ entry.label }} {{ entry.value }}
-      </span>
+        <StarRating :rating="entry.value" :label="entry.label" size="sm" />
+        <span>{{ entry.value }}</span>
+      </div>
     </div>
     <div v-if="extraEntries.length" class="rc__extras">
       <span
@@ -199,7 +201,7 @@ const formattedDate = computed(() => {
 .rc__rating-badge {
   display: inline-flex;
   align-items: center;
-  gap: 2px;
+  gap: var(--spacing-xs);
   padding: 2px 8px;
   border-radius: var(--radius-full);
   background: rgba(212, 165, 116, 0.12);

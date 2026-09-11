@@ -21,12 +21,13 @@ const overallRating = computed(() => {
     </h2>
 
     <div class="rating-card__headline">
-      <span class="rating-card__big-star" aria-hidden="true">★</span>
       <p class="rating-card__score">
         <span class="rating-card__score-value">{{ overallRating.toFixed(1) }}</span>
         <span class="rating-card__score-max">/ 5</span>
       </p>
     </div>
+
+    <StarRating class="rating-card__overall-stars" :rating="overallRating" size="lg" />
 
     <p class="rating-card__subtitle">
       經使用者可信度加權平均
@@ -86,10 +87,9 @@ const overallRating = computed(() => {
   gap: var(--spacing-sm);
 }
 
-.rating-card__big-star {
-  font-size: 48px;
-  color: #f3b544;
-  line-height: 1;
+.rating-card__overall-stars {
+  justify-content: center;
+  margin-top: var(--spacing-sm);
 }
 
 .rating-card__score {
