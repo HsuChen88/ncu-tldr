@@ -12,6 +12,22 @@ declare module 'vue-router' {
 
 const routes: RouteRecordRaw[] = [
   {
+    path: '/posts',
+    name: 'posts',
+    component: () => import('../views/PostsView.vue'),
+  },
+  {
+    path: '/posts/new',
+    name: 'post-new',
+    component: () => import('../views/NewPostView.vue'),
+    meta: { requiresAuth: true },
+  },
+  {
+    path: '/posts/:id',
+    name: 'post-detail',
+    component: () => import('../views/PostDetailView.vue'),
+  },
+  {
     path: '/',
     name: 'home',
     component: HomeView,
