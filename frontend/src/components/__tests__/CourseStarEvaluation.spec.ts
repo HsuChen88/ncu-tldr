@@ -11,12 +11,12 @@ const mockRatings: CourseRatings = {
 }
 
 describe('courseStarEvaluation', () => {
-  it('renders fractional stars for the overall rating and each metric', () => {
+  it('renders fractional stars for each metric', () => {
     const wrapper = mount(CourseStarEvaluation, {
       props: { ratings: { gain: 3.7, highScore: 3.7, easiness: 3.7, teacherStyle: 3.7 } },
     })
     const ratings = wrapper.findAll('.star-rating')
-    expect(ratings).toHaveLength(5)
+    expect(ratings).toHaveLength(4)
     for (const rating of ratings) {
       expect(rating.findAll('linearGradient')[3]?.find('stop').attributes('offset')).toBe('70%')
     }
@@ -29,12 +29,12 @@ describe('courseStarEvaluation', () => {
     expect(wrapper.text()).toContain('星星評價')
   })
 
-  it('calculates simple average overall rating correctly', () => {
+  it('does not render an overall rating summary', () => {
     const wrapper = mount(CourseStarEvaluation, {
       props: { ratings: mockRatings },
     })
-    const expected = ((4.5 + 4.0 + 3.5 + 4.2) / 4).toFixed(1)
-    expect(wrapper.text()).toContain(expected)
+    expect(wrapper.text()).not.toContain('/ 5')
+    expect(wrapper.text()).not.toContain('經使用者可信度加權平均')
   })
 
   it('renders all rating metrics', () => {
@@ -57,9 +57,10 @@ describe('courseStarEvaluation', () => {
     const wrapper = mount(CourseStarEvaluation, {
       props: { ratings: highRatings },
     })
-    // Should clamp to max 5
-    expect(wrapper.text()).toContain('5')
-    expect(wrapper.text()).toContain('/ 5')
+    const ratings = wrapper.findAll('.star-rating')
+    for (const rating of ratings) {
+      expect(rating.attributes('aria-label')).toContain('5 顆星，滿分 5 顆星')
+    }
   })
 
   it('clamps ratings below 0', () => {
@@ -72,9 +73,10 @@ describe('courseStarEvaluation', () => {
     const wrapper = mount(CourseStarEvaluation, {
       props: { ratings: lowRatings },
     })
-    // Should clamp to min 0
-    expect(wrapper.text()).toContain('0')
-    expect(wrapper.text()).toContain('/ 5')
+    const ratings = wrapper.findAll('.star-rating')
+    for (const rating of ratings) {
+      expect(rating.attributes('aria-label')).toContain('0 顆星，滿分 5 顆星')
+    }
   })
 
   it('renders all four rating metrics in metrics section', () => {
@@ -87,12 +89,5 @@ describe('courseStarEvaluation', () => {
     expect(wrapper.text()).toContain('分數')
     expect(wrapper.text()).toContain('輕鬆')
     expect(wrapper.text()).toContain('教師風格')
-  })
-
-  it('renders subtitle', () => {
-    const wrapper = mount(CourseStarEvaluation, {
-      props: { ratings: mockRatings },
-    })
-    expect(wrapper.text()).toContain('經使用者可信度加權平均')
   })
 })
