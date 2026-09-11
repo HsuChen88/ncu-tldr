@@ -2,7 +2,7 @@ import logging
 
 from fastapi import APIRouter
 
-from app.api.v1.endpoints import admin, auth, comments, courses, error_reports, reviews, wishlist
+from app.api.v1.endpoints import admin, auth, comments, courses, error_reports, posts, reviews, wishlist
 
 api_router = APIRouter(prefix="/v1")
 logger = logging.getLogger(__name__)
@@ -14,5 +14,6 @@ api_router.include_router(reviews.router, prefix="/courses", tags=["reviews"])
 api_router.include_router(comments.router, prefix="/courses", tags=["comments"])
 api_router.include_router(wishlist.router, prefix="/wishlist", tags=["wishlist"])
 api_router.include_router(error_reports.router, prefix="/error-reports", tags=["error-reports"])
+api_router.include_router(posts.router, prefix="/posts", tags=["posts"])
 
 logger.debug("API v1 routers registered")
