@@ -1,18 +1,16 @@
 <script setup lang="ts">
-import { computed, nextTick, onUnmounted, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import { resendVerification } from '@/api/auth'
 import { ApiError } from '@/api/client'
-import ErrorToast from '@/components/ErrorToast.vue'
-import { useErrorToast } from '@/composables/useErrorToast'
 import { useFormValidation } from '@/composables/useFormValidation'
 import { loginSchema } from '@/schemas'
 import { useAuthStore } from '@/stores/useAuthStore'
+import { useErrorStore } from '@/stores/useErrorStore'
 
 const router = useRouter()
 const authStore = useAuthStore()
-
-const errorToast = reactive(useErrorToast())
+const errorStore = useErrorStore()
 const showUnverified = ref(false)
 const unverifiedEmail = ref('')
 const RESEND_COUNTDOWN_SECONDS = 30
@@ -97,7 +95,7 @@ async function handleSubmit() {
     }
     else {
       const { title, message } = getLoginError(err)
-      errorToast.show(title, message)
+      errorStore.show({ title, message, context: { message: `login failed: ${title}` } })
     }
   }
 }
@@ -119,12 +117,6 @@ async function handleResend() {
 </script>
 
 <template>
-  <ErrorToast
-    :visible="errorToast.visible"
-    :title="errorToast.title"
-    :message="errorToast.message"
-    @close="errorToast.close"
-  />
   <div class="auth-page">
     <div class="auth-card">
       <template v-if="showUnverified">

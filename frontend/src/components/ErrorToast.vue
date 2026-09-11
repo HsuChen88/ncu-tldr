@@ -1,22 +1,56 @@
 <script setup lang="ts">
+import type { ErrorReportContext } from '@/api/errorReports'
 import { useFocusTrap } from '@vueuse/integrations/useFocusTrap'
-import { nextTick, onUnmounted, ref, watch } from 'vue'
+import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
+import { submitErrorReport } from '@/api/errorReports'
 import sorryDolphin from '@/assets/sorry_dophin.png'
 
 const props = defineProps<{
   visible: boolean
   title?: string
   message?: string
+  /** Technical details sent with the report. Omit it and only the visible copy is sent. */
+  context?: ErrorReportContext | null
 }>()
 
 const emit = defineEmits<{
   close: []
 }>()
 
+const DESCRIPTION_MAX_LENGTH = 1000
+const CLOSE_AFTER_SENT_MS = 1600
+
+type ReportState = 'idle' | 'sending' | 'sent' | 'failed'
+
 const dialogRef = ref<HTMLElement | null>(null)
 const { activate, deactivate } = useFocusTrap(dialogRef, { allowOutsideClick: true })
 
+const description = ref('')
+const reportState = ref<ReportState>('idle')
+let closeTimer: ReturnType<typeof setTimeout> | null = null
+
+const reportButtonLabel = computed(() => {
+  switch (reportState.value) {
+    case 'sending':
+      return '傳送中...'
+    case 'sent':
+      return '已送出，謝謝你！'
+    case 'failed':
+      return '傳送失敗，再試一次'
+    default:
+      return '傳送錯誤資訊'
+  }
+})
+
+function clearCloseTimer() {
+  if (closeTimer) {
+    clearTimeout(closeTimer)
+    closeTimer = null
+  }
+}
+
 function closeToast() {
+  clearCloseTimer()
   emit('close')
 }
 
@@ -42,6 +76,10 @@ watch(
   () => props.visible,
   async (visible) => {
     if (visible) {
+      // Each new error starts a fresh report.
+      description.value = ''
+      reportState.value = 'idle'
+      clearCloseTimer()
       await nextTick()
       safeActivateFocusTrap()
       return
@@ -53,12 +91,35 @@ watch(
 )
 
 onUnmounted(() => {
+  clearCloseTimer()
   safeDeactivateFocusTrap()
 })
 
-function handleReport() {
-  // TODO: 未來會通知後台管理員此功能有問題，請檢查 log
-  closeToast()
+async function handleReport() {
+  if (reportState.value === 'sending' || reportState.value === 'sent') {
+    return
+  }
+
+  reportState.value = 'sending'
+  const trimmedDescription = description.value.trim()
+
+  try {
+    await submitErrorReport({
+      message: props.context?.message ?? props.title ?? props.message ?? '使用者回報的問題',
+      errorId: props.context?.errorId,
+      stack: props.context?.stack,
+      route: props.context?.route,
+      apiPath: props.context?.apiPath,
+      httpStatus: props.context?.httpStatus,
+      userDescription: trimmedDescription === '' ? undefined : trimmedDescription,
+    })
+    reportState.value = 'sent'
+    closeTimer = setTimeout(closeToast, CLOSE_AFTER_SENT_MS)
+  }
+  catch {
+    // The reporting channel itself is down; let the user retry rather than swallow it.
+    reportState.value = 'failed'
+  }
 }
 </script>
 
@@ -96,12 +157,34 @@ function handleReport() {
             </div>
           </div>
 
+          <div class="error-toast__report">
+            <label class="error-toast__label" for="error-toast-description">
+              可以描述一下發生什麼事嗎？（選填）
+            </label>
+            <textarea
+              id="error-toast-description"
+              v-model="description"
+              class="error-toast__textarea"
+              :maxlength="DESCRIPTION_MAX_LENGTH"
+              :disabled="reportState === 'sending' || reportState === 'sent'"
+              rows="3"
+              placeholder="例如：我按下送出評價之後就跳出這個畫面"
+            />
+            <p v-if="reportState === 'sent'" class="error-toast__hint error-toast__hint--ok">
+              已收到你的回報，管理員會盡快看到，謝謝你！
+            </p>
+            <p v-else-if="reportState === 'failed'" class="error-toast__hint error-toast__hint--bad">
+              回報沒有送出去，請確認網路後再試一次。
+            </p>
+          </div>
+
           <button
             class="error-toast__report-btn"
             type="button"
+            :disabled="reportState === 'sending' || reportState === 'sent'"
             @click="handleReport"
           >
-            傳送錯誤資訊
+            {{ reportButtonLabel }}
           </button>
         </div>
       </div>
@@ -198,6 +281,54 @@ function handleReport() {
   margin: 0;
 }
 
+.error-toast__report {
+  margin-bottom: var(--spacing-md);
+}
+
+.error-toast__label {
+  display: block;
+  font-size: var(--font-size-sm);
+  color: var(--color-text-secondary);
+  margin-bottom: var(--spacing-xs);
+}
+
+.error-toast__textarea {
+  width: 100%;
+  padding: var(--spacing-sm);
+  border: 1px solid var(--color-background-alt);
+  border-radius: var(--radius-md);
+  background: var(--color-background-alt);
+  color: var(--color-text-primary);
+  font-family: inherit;
+  font-size: var(--font-size-sm);
+  line-height: 1.6;
+  resize: vertical;
+  transition: border-color var(--transition-fast);
+}
+
+.error-toast__textarea:focus {
+  outline: none;
+  border-color: var(--color-accent-primary);
+}
+
+.error-toast__textarea:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.error-toast__hint {
+  margin: var(--spacing-xs) 0 0;
+  font-size: var(--font-size-sm);
+}
+
+.error-toast__hint--ok {
+  color: var(--color-accent-primary);
+}
+
+.error-toast__hint--bad {
+  color: var(--color-text-muted);
+}
+
 .error-toast__report-btn {
   width: 100%;
   padding: 12px;
@@ -209,10 +340,15 @@ function handleReport() {
   transition: all var(--transition-fast);
 }
 
-.error-toast__report-btn:hover {
+.error-toast__report-btn:hover:not(:disabled) {
   background: var(--color-text-primary);
   transform: translateY(-1px);
   box-shadow: var(--shadow-md);
+}
+
+.error-toast__report-btn:disabled {
+  opacity: 0.7;
+  cursor: default;
 }
 
 .error-fade-enter-active,

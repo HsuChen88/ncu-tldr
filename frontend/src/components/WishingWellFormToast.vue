@@ -3,11 +3,11 @@ import { useFocusTrap } from '@vueuse/integrations/useFocusTrap'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { ApiError } from '@/api/client'
 import wishingAnimation from '@/assets/wishing_animation_3s.mp4'
-import ErrorToast from '@/components/ErrorToast.vue'
 import InfoDialog from '@/components/InfoDialog.vue'
 import { useFormValidation } from '@/composables/useFormValidation'
 import { wishFormSchema } from '@/schemas'
 import { useCoursePairsStore } from '@/stores/useCoursePairsStore'
+import { useErrorStore } from '@/stores/useErrorStore'
 import { useWishStore } from '@/stores/useWishStore'
 
 type SubmissionState = 'idle' | 'submitting' | 'success'
@@ -18,6 +18,7 @@ const emit = defineEmits<{
 
 const pairsStore = useCoursePairsStore()
 const wishStore = useWishStore()
+const errorStore = useErrorStore()
 
 const { form, errors, validateAll, touchField, getFieldError } = useFormValidation(
   wishFormSchema,
@@ -25,7 +26,6 @@ const { form, errors, validateAll, touchField, getFieldError } = useFormValidati
 )
 
 const submissionState = ref<SubmissionState>('idle')
-const showErrorToast = ref(false)
 const showDuplicateDialog = ref(false)
 const showCourseDropdown = ref(false)
 const showTeacherDropdown = ref(false)
@@ -106,10 +106,6 @@ function handleOverlayClick(event: MouseEvent) {
     emit('close')
 }
 
-function closeErrorToast() {
-  showErrorToast.value = false
-}
-
 async function handleSubmit() {
   if (!validateAll())
     return
@@ -139,14 +135,13 @@ async function handleSubmit() {
       showDuplicateDialog.value = true
     }
     else {
-      showErrorToast.value = true
+      errorStore.captureException(error)
     }
   }
 }
 </script>
 
 <template>
-  <ErrorToast :visible="showErrorToast" @close="closeErrorToast" />
   <InfoDialog
     :visible="showDuplicateDialog"
     icon="✨"

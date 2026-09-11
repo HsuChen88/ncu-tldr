@@ -4,10 +4,24 @@ const NON_REFRESHABLE_401_PATHS = new Set([
   '/api/v1/auth/refresh',
 ])
 
+/** `status` used when `fetch` itself failed and no HTTP response ever arrived. */
+export const NETWORK_ERROR_STATUS = 0
+
+export interface RequestOptions extends RequestInit {
+  /**
+   * Do not let the global error toast open for this request.
+   * Only the error-report endpoint sets this — otherwise a failing report
+   * would re-open the dialog that is trying to submit it.
+   */
+  skipGlobalErrorToast?: boolean
+}
+
 export class ApiError extends Error {
   constructor(
     message: string,
     public readonly status: number,
+    /** Correlation id from a backend 500, forwarded with any user error report. */
+    public readonly errorId?: string,
   ) {
     super(message)
     this.name = 'ApiError'
@@ -36,8 +50,56 @@ async function doFetch(path: string, options: RequestInit): Promise<Response> {
   })
 }
 
-export async function request<T>(path: string, options: RequestInit = {}, _isRetry = false): Promise<T> {
-  const response = await doFetch(path, options)
+interface ErrorBody {
+  detail?: string
+  errorId?: string
+}
+
+async function readErrorBody(response: Response): Promise<ErrorBody> {
+  try {
+    return await response.json() as ErrorBody
+  }
+  catch {
+    // ignore json parse errors
+    return {}
+  }
+}
+
+/**
+ * Surface a failure the caller may not handle. 5xx and network failures are never
+ * actionable by the user, so they always open the global「傳送錯誤資訊」dialog.
+ */
+async function openGlobalErrorToast(error: ApiError, method: string, path: string): Promise<void> {
+  const { useErrorStore } = await import('@/stores/useErrorStore')
+  useErrorStore().captureException(error, {
+    apiPath: `${method} ${path}`,
+    httpStatus: error.status,
+    errorId: error.errorId,
+  })
+}
+
+function isGlobalToastWorthy(status: number): boolean {
+  return status >= 500 || status === NETWORK_ERROR_STATUS
+}
+
+export async function request<T>(path: string, options: RequestOptions = {}, _isRetry = false): Promise<T> {
+  const { skipGlobalErrorToast = false, ...fetchOptions } = options
+  const method = (fetchOptions.method ?? 'GET').toUpperCase()
+
+  let response: Response
+  try {
+    response = await doFetch(path, fetchOptions)
+  }
+  catch (cause) {
+    const error = new ApiError(
+      cause instanceof Error ? cause.message : '無法連線到伺服器',
+      NETWORK_ERROR_STATUS,
+    )
+    if (!skipGlobalErrorToast) {
+      await openGlobalErrorToast(error, method, path)
+    }
+    throw error
+  }
 
   if (shouldAttemptRefresh(path, _isRetry, response.status)) {
     const refreshResponse = await doFetch('/api/v1/auth/refresh', { method: 'POST' })
@@ -56,17 +118,8 @@ export async function request<T>(path: string, options: RequestInit = {}, _isRet
   if (!response.ok) {
     if (response.status === 401) {
       if (NON_REFRESHABLE_401_PATHS.has(path)) {
-        let message = 'Unauthorized'
-        try {
-          const data = await response.json() as { detail?: string }
-          if (data.detail) {
-            message = data.detail
-          }
-        }
-        catch {
-          // ignore json parse errors
-        }
-        throw new ApiError(message, 401)
+        const body = await readErrorBody(response)
+        throw new ApiError(body.detail ?? 'Unauthorized', 401, body.errorId)
       }
       const { useAuthStore } = await import('@/stores/useAuthStore')
       useAuthStore().logout().catch(() => {
@@ -76,17 +129,17 @@ export async function request<T>(path: string, options: RequestInit = {}, _isRet
       router.push({ name: 'login' })
       throw new ApiError('Session expired', 401)
     }
-    let message = `Request failed with status ${response.status}`
-    try {
-      const data = await response.json() as { detail?: string }
-      if (data.detail) {
-        message = data.detail
-      }
+
+    const body = await readErrorBody(response)
+    const error = new ApiError(
+      body.detail ?? `Request failed with status ${response.status}`,
+      response.status,
+      body.errorId,
+    )
+    if (!skipGlobalErrorToast && isGlobalToastWorthy(response.status)) {
+      await openGlobalErrorToast(error, method, path)
     }
-    catch {
-      // ignore json parse errors
-    }
-    throw new ApiError(message, response.status)
+    throw error
   }
 
   if (response.status === 204) {

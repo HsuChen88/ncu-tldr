@@ -4,7 +4,12 @@ import { RouterView } from 'vue-router'
  * NCU-TLDR 課程評價平台 - 主頁面
  * 設計風格：Soft Modern Academic
  */
+import ErrorToast from './components/ErrorToast.vue'
 import NavBar from './components/NavBar.vue'
+import { useErrorStore } from './stores/useErrorStore'
+
+// 全站唯一的錯誤視窗：所有未處理例外與 5xx/網路錯誤都由 useErrorStore 匯流至此
+const errorStore = useErrorStore()
 </script>
 
 <template>
@@ -16,6 +21,15 @@ import NavBar from './components/NavBar.vue'
     <main class="main">
       <RouterView />
     </main>
+
+    <!-- 全站錯誤回報視窗 -->
+    <ErrorToast
+      :visible="errorStore.visible"
+      :title="errorStore.title"
+      :message="errorStore.message"
+      :context="errorStore.context"
+      @close="errorStore.close"
+    />
 
     <!-- 頁尾 -->
     <footer class="footer">

@@ -2,17 +2,15 @@
 import { ref } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import { ApiError } from '@/api/client'
-import ErrorToast from '@/components/ErrorToast.vue'
 import { useFormValidation } from '@/composables/useFormValidation'
 import { registerSchema } from '@/schemas'
 import { useAuthStore } from '@/stores/useAuthStore'
+import { useErrorStore } from '@/stores/useErrorStore'
 
 const router = useRouter()
 const authStore = useAuthStore()
+const errorStore = useErrorStore()
 
-const showErrorToast = ref(false)
-const errorTitle = ref<string | undefined>(undefined)
-const errorMessage = ref<string | undefined>(undefined)
 const showEmailSent = ref(false)
 const sentEmail = ref('')
 
@@ -44,29 +42,20 @@ async function handleSubmit() {
   }
   catch (err) {
     if (err instanceof ApiError && err.status === 409) {
-      errorTitle.value = '已經註冊過了'
-      errorMessage.value = '這個信箱已經有帳號囉！直接去登入吧～'
+      errorStore.show({
+        title: '已經註冊過了',
+        message: '這個信箱已經有帳號囉！直接去登入吧～',
+        context: { message: 'register conflict: email already exists', httpStatus: 409 },
+      })
     }
     else {
-      errorTitle.value = undefined
-      errorMessage.value = undefined
+      errorStore.captureException(err)
     }
-    showErrorToast.value = true
   }
-}
-
-function closeErrorToast() {
-  showErrorToast.value = false
 }
 </script>
 
 <template>
-  <ErrorToast
-    :visible="showErrorToast"
-    :title="errorTitle"
-    :message="errorMessage"
-    @close="closeErrorToast"
-  />
   <div class="auth-page">
     <div class="auth-card">
       <template v-if="showEmailSent">

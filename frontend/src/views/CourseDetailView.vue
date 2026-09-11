@@ -1,24 +1,23 @@
 <script setup lang="ts">
 import type { SubmitReviewInput } from '@/api/reviews'
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import CourseDetail from '@/components/CourseDetail.vue'
-import ErrorToast from '@/components/ErrorToast.vue'
 import { useCommentStore } from '@/stores/useCommentStore'
 import { useCourseStore } from '@/stores/useCourseStore'
+import { useErrorStore } from '@/stores/useErrorStore'
 import { useReviewStore } from '@/stores/useReviewStore'
 
 const route = useRoute()
 const courseStore = useCourseStore()
 const reviewStore = useReviewStore()
 const commentStore = useCommentStore()
+const errorStore = useErrorStore()
 
 const courseId = computed(() => {
   const id = route.params.id
   return typeof id === 'string' ? Number.parseInt(id, 10) : Number(id)
 })
-
-const showError = ref(false)
 
 const course = computed(() => courseStore.selectedCourse)
 const reviews = computed(() => reviewStore.getCourseReviews(courseId.value))
@@ -32,8 +31,8 @@ async function loadData() {
     await reviewStore.fetchReviews(courseId.value)
     await commentStore.fetchComments(courseId.value)
   }
-  catch {
-    showError.value = true
+  catch (err) {
+    errorStore.captureException(err)
   }
 }
 
@@ -91,7 +90,6 @@ onMounted(loadData)
         找不到該課程資訊。
       </p>
     </div>
-    <ErrorToast :visible="showError" @close="showError = false" />
   </div>
 </template>
 
