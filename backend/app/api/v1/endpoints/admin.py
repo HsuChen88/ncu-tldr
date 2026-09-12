@@ -9,6 +9,8 @@ from app.db.deps import get_db
 from app.deps.arq import ArqDep
 from app.deps.auth import get_current_admin
 from app.models.user import User
+from app.repositories.course_sync_run_repo import course_sync_run_repo
+from app.schemas.course_sync import SyncRunOut
 from app.schemas.error_report import (
     ErrorReportOut,
     ErrorReportPage,
@@ -56,6 +58,21 @@ async def sync_courses(arq: ArqDep, payload: dict = Body(...)):
     job_id = job.job_id if job else None
     logger.info("sync_courses_task enqueued job_id=%s", job_id)
     return {"status": "accepted", "message": "Job queued", "job_id": job_id}
+
+
+@router.get("/sync/{job_id}", response_model=SyncRunOut, dependencies=[Depends(verify_sync_secret_key)])
+async def get_sync_run(job_id: str, db: AsyncSession = Depends(get_db)):
+    """Report the outcome of one sync.
+
+    POST only returns 202, so without this the scheduled action has no way to tell a
+    successful sync from a failed one. A job the worker has not picked up yet has no row
+    and reports "queued" rather than 404 — the caller polls until the status is terminal.
+    """
+    logger.debug("Get sync run endpoint job_id=%s", job_id)
+    run = await course_sync_run_repo.get_by_job_id(db, job_id)
+    if run is None:
+        return SyncRunOut(job_id=job_id, status="queued")
+    return SyncRunOut.model_validate(run)
 
 
 @router.get("/error-reports", response_model=ErrorReportPage)
