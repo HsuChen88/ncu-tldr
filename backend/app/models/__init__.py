@@ -16,6 +16,7 @@ from app.models.post_comment_reaction import PostCommentReaction
 from app.models.refresh_token import RefreshToken
 from app.models.review import Review
 from app.models.review_reaction import ReviewReaction
+from app.models.system_maintenance import SystemMaintenance
 from app.models.teacher import Teacher
 from app.models.user import User
 from app.models.wishlist import WishlistVote
@@ -39,6 +40,7 @@ __all__ = [
     "RefreshToken",
     "Review",
     "ReviewReaction",
+    "SystemMaintenance",
     "Teacher",
     "User",
     "WishlistVote",

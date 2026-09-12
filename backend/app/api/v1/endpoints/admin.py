@@ -16,7 +16,9 @@ from app.schemas.error_report import (
     ErrorReportStatus,
     ErrorReportUpdate,
 )
+from app.schemas.system_maintenance import MaintenanceSettings, MaintenanceUpdate
 from app.services.error_report_service import error_report_service
+from app.services.system_maintenance_service import system_maintenance_service
 
 router = APIRouter(tags=["admin"])
 logger = logging.getLogger(__name__)
@@ -27,6 +29,24 @@ def verify_sync_secret_key(x_sync_secret_key: str = Header(...)):
         logger.warning("Admin sync auth failed: invalid x-sync-secret-key")
         raise HTTPException(status_code=401, detail="Unauthorized: Invalid Key")
     logger.debug("Admin sync auth succeeded")
+
+
+@router.get("/maintenance", response_model=MaintenanceSettings, response_model_by_alias=True)
+async def get_maintenance_settings(
+    db: AsyncSession = Depends(get_db),
+    admin: User = Depends(get_current_admin),
+) -> MaintenanceSettings:
+    return await system_maintenance_service.settings(db)
+
+
+@router.put("/maintenance", response_model=MaintenanceSettings, response_model_by_alias=True)
+async def update_maintenance_settings(
+    payload: MaintenanceUpdate,
+    db: AsyncSession = Depends(get_db),
+    admin: User = Depends(get_current_admin),
+) -> MaintenanceSettings:
+    logger.info("Maintenance mode changed admin_id=%s mode=%s", admin.id, payload.mode)
+    return await system_maintenance_service.update(db, payload, admin.id)
 
 
 @router.post("/sync", status_code=202, dependencies=[Depends(verify_sync_secret_key)])

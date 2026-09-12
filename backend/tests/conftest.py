@@ -75,9 +75,10 @@ def verification_token(fake_arq: AsyncMock) -> Callable[[], str]:
 
 
 @pytest_asyncio.fixture
-async def client(engine, fake_arq: AsyncMock) -> AsyncClient:
+async def client(engine, fake_arq: AsyncMock, monkeypatch: pytest.MonkeyPatch) -> AsyncClient:
     """Each test gets fresh DB sessions (one per request) with auto-commit on success."""
     session_factory = async_sessionmaker(engine, expire_on_commit=False)
+    monkeypatch.setattr("app.core.maintenance_middleware.async_session", session_factory)
 
     async def override_get_db():
         async with session_factory() as session:

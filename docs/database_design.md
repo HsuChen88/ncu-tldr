@@ -199,6 +199,15 @@ erDiagram
         TIMESTAMPTZ resolved_at             "nullable"
     }
 
+    system_maintenance {
+        INT         id                  PK  "always 1 (single-row)"
+        VARCHAR16   mode                    "NOT NULL: off | manual | scheduled"
+        TIMESTAMPTZ starts_at               "nullable; required for scheduled"
+        TIMESTAMPTZ ends_at                 "nullable; required for scheduled"
+        UUID        updated_by          FK  "nullable → users.id SET NULL"
+        TIMESTAMPTZ updated_at              "NOT NULL, default now()"
+    }
+
     %% ─────────────────────────────────────────
     %% Relationships
     %% ─────────────────────────────────────────
@@ -212,6 +221,7 @@ erDiagram
     users                   ||--o{ comment_reactions           : "reacts"
     users                   ||--o{ posts                       : "writes"
     users                   ||--o{ error_reports               : "reports"
+    users                   ||--o| system_maintenance          : "updates"
 
     colleges                ||--o{ departments                 : "contains"
     colleges                ||--o{ course_colleges             : "tagged on"
@@ -234,6 +244,16 @@ erDiagram
 ---
 
 ## Table Notes
+
+### `system_maintenance` Table
+
+Exactly one row (`id = 1`) stores the current policy. The migration inserts it in
+`off` mode. `manual` is active immediately; `scheduled` is active only while
+`starts_at <= now < ends_at` (UTC instants). A database check requires a valid
+time window only in scheduled mode. `updated_by` and `updated_at` record the last
+admin change; deleting an admin leaves the policy intact. No scheduler mutates
+the row at start or end time: each API request computes whether it is active.
+
 
 ### Enums
 

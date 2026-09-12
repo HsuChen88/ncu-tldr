@@ -71,6 +71,17 @@ docker compose -f docker-compose.yml -f docker-compose.dev.yml --env-file .env \
 上述方式是重構期間仍可執行的現況，不是最終開發體驗。目標是讓 Compose 只提供 PostgreSQL 與
 Redis，Vue、FastAPI、worker 直接在主機執行，並由根目錄提供單一 `dev` 與 `check` 指令。
 
+## 系統維護
+
+管理員可在 `/admin-console` 的「系統維護」面板選擇關閉、手動啟用，或設定一段排程時間。
+排程使用管理員裝置的本地時區輸入，後端保存為帶時區的時間點；每次 API 請求依當下時間
+判斷是否在維護區間，不需要額外的排程服務。一次只能設定一段排程，改選關閉或手動模式
+會清除原排程。設定及最後修改者記錄於 PostgreSQL 的 `system_maintenance` 表。
+
+維護期間一般功能的 API 回傳 `503` 與 `SYSTEM_MAINTENANCE` 代碼，前端顯示維護頁面；
+健康檢查、維護狀態與登入所需的認證端點仍可使用。管理員可繼續操作後台並解除維護。
+啟用此功能前須先執行 Alembic `upgrade head`，否則後端無法讀取設定表。
+
 ## 驗證
 
 ```bash
