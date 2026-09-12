@@ -4,6 +4,7 @@ from app.models.comment_reaction import CommentReaction
 from app.models.course import Course
 from app.models.course_college import CourseCollege
 from app.models.course_department import CourseDepartment
+from app.models.course_sync_run import CourseSyncRun
 from app.models.course_teacher import CourseTeacher
 from app.models.course_time import CourseTime
 from app.models.department import Department
@@ -30,6 +31,7 @@ __all__ = [
     "Course",
     "CourseCollege",
     "CourseDepartment",
+    "CourseSyncRun",
     "CourseTeacher",
     "CourseTime",
     "Department",

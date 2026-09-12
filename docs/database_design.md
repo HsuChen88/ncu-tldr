@@ -65,18 +65,21 @@ erDiagram
     }
 
     courses {
-        INT         id              PK  "autoincrement"
-        INT         external_id     UK  "NOT NULL"
-        TEXT        class_no        UK  "NOT NULL"
-        TEXT        title               "NOT NULL"
-        SMALLINT    credit              "NOT NULL, >= 0"
-        TEXT        password_card       "NOT NULL, default 'NONE'"
-        INT         limit_cnt           "nullable"
-        INT         admit_cnt           "NOT NULL, default 0"
-        INT         wait_cnt            "NOT NULL, default 0"
-        ENUM        course_type         "NOT NULL: REQUIRED | ELECTIVE"
-        TEXT        last_semester       "nullable"
-        TIMESTAMPTZ updated_at          "NOT NULL, default now()"
+        INT         id                  PK  "autoincrement"
+        TEXT        class_no            UK  "NOT NULL, UK with teacher_key"
+        TEXT        subject_code            "NOT NULL, indexed"
+        TEXT        section                 "NOT NULL"
+        TEXT        teacher_key         UK  "NOT NULL, UK with class_no"
+        TEXT        title                   "NOT NULL"
+        SMALLINT    credit                  "NOT NULL, >= 0"
+        TEXT        password_card           "NOT NULL, default 'NONE'"
+        ENUM        course_type             "NOT NULL: REQUIRED | ELECTIVE"
+        TEXT        syllabus_objectives     "nullable"
+        TEXT        syllabus_content        "nullable"
+        TEXT        syllabus_grading        "nullable"
+        INT         latest_external_id      "nullable, not unique"
+        TEXT        last_semester           "nullable"
+        TIMESTAMPTZ updated_at              "NOT NULL, default now()"
     }
 
     course_teachers {
@@ -180,6 +183,19 @@ erDiagram
         TIMESTAMPTZ last_update_time       "NOT NULL"
     }
 
+    course_sync_runs {
+        INT         id                  PK  "autoincrement"
+        TEXT        job_id              UK  "NOT NULL, arq job id"
+        TEXT        semester                "nullable"
+        TEXT        source_version          "nullable"
+        TIMESTAMPTZ source_updated_at       "nullable"
+        TEXT        status                  "NOT NULL: running | succeeded | failed | rejected"
+        JSONB       affected                "NOT NULL, default '{}'"
+        TEXT        error_message           "nullable"
+        TIMESTAMPTZ started_at              "NOT NULL, default now()"
+        TIMESTAMPTZ finished_at             "nullable"
+    }
+
     error_reports {
         UUID        id                  PK  "gen_random_uuid()"
         VARCHAR36   error_id                "NOT NULL, correlation id"
@@ -277,7 +293,8 @@ Reaction values in `review_reactions.reaction` and `comment_reactions.reaction` 
 | Table | Index | Columns |
 |-------|-------|---------|
 | `users` | `idx_users_email` | `email` (unique) |
-| `courses` | `uq_courses_external_id` | `external_id` (unique) |
+| `courses` | `uq_courses_class_no_teacher_key` | `class_no`, `teacher_key` (unique) |
+| `courses` | `idx_courses_subject_code` | `subject_code` |
 | `reviews` | `idx_reviews_course_id_is_deleted` | `course_id`, `is_deleted` |
 | `comments` | `idx_comments_course_id_is_deleted` | `course_id`, `is_deleted` |
 | `refresh_tokens` | `idx_refresh_tokens_token_hash` | `token_hash` (unique) |
@@ -289,11 +306,43 @@ Reaction values in `review_reactions.reaction` and `comment_reactions.reaction` 
 | `error_reports` | `idx_error_reports_error_id` | `error_id` |
 | `posts` | `idx_posts_created_id` | `created_at`, `id` |
 | `posts` | `idx_posts_board_created_id` | `board`, `created_at`, `id` |
+| `course_sync_runs` | `uq_course_sync_runs_job_id` | `job_id` (unique) |
+| `course_sync_runs` | `idx_course_sync_runs_started_at` | `started_at DESC` |
+
+### `courses` Table
+
+A course is identified by `(class_no, teacher_key)`: the same class number taught by a
+different set of teachers is a different course, with its own reviews and comments.
+`teacher_key` is the course's teacher names trimmed, deduplicated, sorted and
+joined with `|`, and must always agree with `course_teachers`.
+
+Every non-key column holds the value from the **most recent** snapshot — a sync updates the
+existing row rather than recording history, and `course_times` / `course_departments` /
+`course_colleges` are replaced wholesale rather than merged. `last_semester` is the only
+trace of when the course last ran; `latest_external_id` is the source `serialNo` kept for
+traceability and identifies nothing, since the registry reuses it across semesters for
+unrelated courses.
+
+`syllabus_objectives` / `syllabus_content` / `syllabus_grading` come from the `syllabus`
+object added in snapshot format 3.0.0. They are nullable throughout: older snapshots carry
+no syllabus at all, and 79 of the 2266 courses in 115-1 leave it null. A snapshot without
+the field blanks them, following the same latest-snapshot-wins rule as every other column.
+
+See ADR 0002 for the full rationale.
 
 ### `metadata` Table
 
 Singleton table enforced by `CHECK (id = 1)`.  
 Tracks the current course-data version and the timestamp of the last sync from the upstream course registry.
+
+### `course_sync_runs` Table
+
+One row per course-sync attempt, written by `sync_courses_task` and read by
+`GET /api/v1/admin/sync/{job_id}` so the scheduled action can tell whether a sync
+succeeded. `status` is one of `running`, `succeeded`, `failed` or `rejected` — the last
+meaning the payload was refused before any write (a snapshot older than the stored
+`last_semester`), recorded so a working guard is distinguishable from a sync that never
+ran. `affected` holds the rows written per table.
 
 ### `posts` Table
 

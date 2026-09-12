@@ -258,6 +258,26 @@ course_sync_runs
 
 排程 action 的預期流程因此變為：POST 取得 `job_id` → 輪詢此端點 → 依 `status` 決定 CI 成敗。
 
+### 3.8 課程大綱（syllabus）
+
+來源格式 3.0.0 於每門課新增 `syllabus` 物件，內含三段純文字：
+
+| 來源欄位 | 資料表欄位 | 115-1 實測最長 | 空白筆數 |
+|---|---|---|---|
+| `syllabus.objectives` | `syllabus_objectives` | 3,788 字 | 11 |
+| `syllabus.content` | `syllabus_content` | 28,378 字 | 11 |
+| `syllabus.grading` | `syllabus_grading` | 1,055 字 | 11 |
+
+2266 門課中有 2187 門帶 syllabus，其餘 79 門為 `null`。
+
+**攤平為三個 TEXT 欄位，而非單一 JSONB。** 三個鍵是穩定且語意明確的獨立文字欄位，攤平後可直接進入搜尋與 AI 摘要的 prompt，不必在查詢層解 JSON；`ai_summary_jobs` 既有的 JSONB 用於模型輸出那種形狀不固定的資料，與此不同。
+
+**全部 nullable，且缺漏即留白。** 舊格式（2.0.0）完全沒有這份資料，114-2 的課程同步後三欄皆為空。依 §3.1 的最新快照覆寫原則，快照未提供該欄位時寫入 NULL 而非保留舊值——與其他欄位一致，不為 syllabus 開特例。
+
+來源的 `content` 與 `grading` 有時帶著成對的字面引號（擷取端的殘留）。**同步不做清洗**，原樣寫入：任何正規化都會讓資料庫內容與來源不再逐字對應，增加排查難度；需要時應在呈現層處理。
+
+**格式版本不進入任何判斷。** `meta.version` 僅寫入 `metadata.version` 供人工查閱，同步邏輯一律以「欄位存在與否」決定行為，因此新舊格式可混合匯入而不需分支。
+
 ## 4. 考慮過的替代方案（Alternatives Considered）
 
 ### 4.1 維持 `class_no` 為課程身分，教師下放至開課層（**未採納**）
@@ -285,6 +305,8 @@ course_sync_runs
 ### 4.4 保留 `limit_cnt` / `admit_cnt` / `wait_cnt`（**未採納**）
 
 三個欄位全專案只寫不讀——僅出現於 `models/course.py` 的定義與 `sync_courses.py` 的 INSERT，未進入 `CourseOut` schema，前端亦無任何引用。語意上是「選課當下的人數快照」，而 `all.json` 由排程產生，寫入的必然是過期數字（實測 `admitCnt` 跨學期變動 269/325）。若日後需要呈現選課熱度，正確做法是另設帶擷取時間戳的記錄表，而非課程層的無時間語意欄位。
+
+**後續佐證**：來源端於格式 3.0.0 已自行移除這三個欄位，本決策與上游方向一致。
 
 ### 4.5 新增 `course_offerings` 開課層，每學期一筆（**未採納**）
 
@@ -340,8 +362,8 @@ course_sync_runs
 
 ## 8. 測試計畫
 
-- 以 `backend/scripts/all.json`（114-2）與 `all-nextyear.json`（115-1）為 fixture，驗證依序同步兩次後：`courses` 為 4146 列、既有 `courses.id` 不變、`last_semester` 對 187 個跨學期重開的身分更新為 115-1。
-  **前置作業**：`all-nextyear.json` 目前未納入版本控制，實作階段需先將其（或由其裁切出的精簡 fixture）提交至 repo，測試才具可重現性。
+- 以 `backend/scripts/all.json`（114-2，格式 2.0.0）與 `all-new.json`（115-1，格式 3.0.0）為 fixture，驗證依序同步兩次後：`courses` 為 4146 列、既有 `courses.id` 不變、`last_semester` 對 187 個跨學期重開的身分更新為 115-1。
+- 驗證 `syllabus_*` 三欄：115-1 有 2187/2266 門課帶 syllabus，同步後應如實寫入；`syllabus` 為 null 的 79 門與只存在於 114-2 的課程應維持空值。
 - 同一份快照連續同步兩次，結果須完全相同（冪等性）。
 - 針對教師換人的課程，驗證新舊兩列各自持有獨立的 `course_id`，且第一次同步後建立的 review 仍掛在舊列。
 - 驗證 `teacher_key` 對教師順序調換不敏感。
