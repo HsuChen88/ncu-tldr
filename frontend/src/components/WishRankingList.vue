@@ -30,7 +30,7 @@ const emit = defineEmits<{
         <span class="wish-ranking__number">{{ index + 1 }}</span>
         <span class="wish-ranking__info">
           <span class="wish-ranking__title">{{ course.title }}</span>
-          <span class="wish-ranking__votes">{{ course.voteCount }} 人許願</span>
+          <span class="wish-ranking__votes">{{ course.voteCount }}</span>
         </span>
       </button>
     </li>
