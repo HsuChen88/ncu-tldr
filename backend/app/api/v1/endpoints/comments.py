@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.deps import get_db
-from app.deps.auth import get_current_user, get_optional_user
+from app.deps.auth import get_current_user
 from app.models.user import User
 from app.schemas.comment import CommentCreate
 from app.schemas.reaction import ReactionRequest, ReactionResponse
@@ -19,7 +19,7 @@ logger = logging.getLogger(__name__)
 async def list_comments(
     course_id: int,
     db: AsyncSession = Depends(get_db),
-    current_user: User | None = Depends(get_optional_user),
+    current_user: User = Depends(get_current_user),
 ):
     logger.debug("List comments endpoint course_id=%s", course_id)
     return await comment_service.list_comments(db, course_id, current_user)

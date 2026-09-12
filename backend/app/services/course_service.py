@@ -149,7 +149,7 @@ class CourseService:
         )
         return [_to_course_out(row) for row in rows]
 
-    async def get_course(self, db: AsyncSession, course_id: int) -> CourseOut:
+    async def get_course(self, db: AsyncSession, course_id: int, *, include_summary: bool = False) -> CourseOut:
         logger.debug("Get course service course_id=%s", course_id)
         course = await course_repo.get_by_id(db, course_id)
         if course is None:
