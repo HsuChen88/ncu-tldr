@@ -15,6 +15,7 @@ const routes: RouteRecordRaw[] = [
     path: '/posts',
     name: 'posts',
     component: () => import('../views/PostsView.vue'),
+    meta: { requiresAuth: true },
   },
   {
     path: '/posts/new',
@@ -26,25 +27,23 @@ const routes: RouteRecordRaw[] = [
     path: '/posts/:id',
     name: 'post-detail',
     component: () => import('../views/PostDetailView.vue'),
+    meta: { requiresAuth: true },
   },
   {
     path: '/',
     name: 'home',
     component: HomeView,
-    meta: { requiresAuth: true },
   },
   {
     path: '/course/:id',
     name: 'course-detail',
     component: CourseDetailView,
     props: true,
-    meta: { requiresAuth: true },
   },
   {
     path: '/wishlist',
     name: 'wishlist',
     component: () => import('../views/WishlistView.vue'),
-    meta: { requiresAuth: true },
   },
   {
     path: '/login',
@@ -98,13 +97,13 @@ const router = createRouter({
 })
 
 router.beforeEach(async (to) => {
-  if (!to.meta.requiresAuth && !to.meta.requiresAdmin)
-    return true
-
   const { useAuthStore } = await import('@/stores/useAuthStore')
   const auth = useAuthStore()
 
   await auth.hydrateFromStorage()
+
+  if (!to.meta.requiresAuth && !to.meta.requiresAdmin)
+    return true
 
   if (!auth.isLoggedIn)
     return { name: 'login', query: { redirect: to.fullPath } }

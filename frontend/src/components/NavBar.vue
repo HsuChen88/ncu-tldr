@@ -4,6 +4,7 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import { useAuthStore } from '@/stores/useAuthStore'
+import { useLoginPromptStore } from '@/stores/useLoginPromptStore'
 
 const SCROLL_THRESHOLD_PX = 20
 
@@ -11,16 +12,17 @@ const isScrolled = ref(false)
 const menuOpen = ref(false)
 const showLogoutConfirm = ref(false)
 const authStore = useAuthStore()
+const loginPrompt = useLoginPromptStore()
 const route = useRoute()
 
 const navItems = computed(() => [
-  { name: 'home', label: '首頁' },
-  { name: 'posts', label: '發文區' },
-  { name: 'my-reviews', label: '我的評價' },
-  { name: 'my-level', label: '積分商城' },
-  { name: 'about', label: '關於我們' },
+  { name: 'home', label: '首頁', requiresAuth: false },
+  { name: 'posts', label: '發文區', requiresAuth: true },
+  { name: 'my-reviews', label: '我的評價', requiresAuth: true },
+  { name: 'my-level', label: '積分商城', requiresAuth: true },
+  { name: 'about', label: '關於我們', requiresAuth: false },
   // 錯誤回報後台只對管理者顯示，路由守衛仍會再擋一次
-  ...(authStore.isAdmin ? [{ name: 'admin-console', label: '後台' }] : []),
+  ...(authStore.isAdmin ? [{ name: 'admin-console', label: '後台', requiresAuth: true }] : []),
 ])
 
 watch(() => route?.name, () => {
@@ -63,6 +65,11 @@ async function confirmLogout() {
 function closeMenu() {
   menuOpen.value = false
 }
+
+function promptLogin() {
+  closeMenu()
+  loginPrompt.open()
+}
 </script>
 
 <template>
@@ -84,15 +91,24 @@ function closeMenu() {
         </RouterLink>
       </div>
       <div class="navbar__links" role="navigation" aria-label="主要導覽">
-        <RouterLink
-          v-for="item in navItems"
-          :key="item.name"
-          :to="{ name: item.name }"
-          class="navbar__link"
-          active-class="navbar__link--active"
-        >
-          {{ item.label }}
-        </RouterLink>
+        <template v-for="item in navItems" :key="item.name">
+          <button
+            v-if="item.requiresAuth && !authStore.isLoggedIn"
+            type="button"
+            class="navbar__link"
+            @click="promptLogin"
+          >
+            {{ item.label }}
+          </button>
+          <RouterLink
+            v-else
+            :to="{ name: item.name }"
+            class="navbar__link"
+            active-class="navbar__link--active"
+          >
+            {{ item.label }}
+          </RouterLink>
+        </template>
       </div>
       <div class="navbar__actions">
         <template v-if="authStore.isLoggedIn">
@@ -139,16 +155,25 @@ function closeMenu() {
           aria-modal="true"
         >
           <nav class="navbar__drawer-nav" role="navigation" aria-label="主要導覽">
-            <RouterLink
-              v-for="item in navItems"
-              :key="item.name"
-              :to="{ name: item.name }"
-              class="navbar__drawer-link"
-              :class="{ 'navbar__drawer-link--active': route?.name === item.name }"
-              @click="closeMenu"
-            >
-              {{ item.label }}
-            </RouterLink>
+            <template v-for="item in navItems" :key="item.name">
+              <button
+                v-if="item.requiresAuth && !authStore.isLoggedIn"
+                type="button"
+                class="navbar__drawer-link"
+                @click="promptLogin"
+              >
+                {{ item.label }}
+              </button>
+              <RouterLink
+                v-else
+                :to="{ name: item.name }"
+                class="navbar__drawer-link"
+                :class="{ 'navbar__drawer-link--active': route?.name === item.name }"
+                @click="closeMenu"
+              >
+                {{ item.label }}
+              </RouterLink>
+            </template>
           </nav>
         </aside>
       </Transition>
@@ -216,6 +241,9 @@ function closeMenu() {
 }
 
 .navbar__link {
+  border: 0;
+  background: transparent;
+  cursor: pointer;
   font-size: var(--font-size-sm);
   font-weight: 500;
   color: var(--color-text-secondary);
@@ -366,6 +394,11 @@ function closeMenu() {
 
 .navbar__drawer-link {
   display: block;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
   padding: var(--spacing-md) var(--spacing-sm);
   font-size: var(--font-size-base);
   font-weight: 500;

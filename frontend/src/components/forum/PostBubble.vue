@@ -3,6 +3,8 @@ import type { Post } from '@/api/posts'
 import gsap from 'gsap'
 import { computed, nextTick, onMounted, onUnmounted, shallowRef, useTemplateRef } from 'vue'
 import { getPosts } from '@/api/posts'
+import { useAuthStore } from '@/stores/useAuthStore'
+import { useLoginPromptStore } from '@/stores/useLoginPromptStore'
 
 const posts = shallowRef<Post[]>([])
 const index = shallowRef(0)

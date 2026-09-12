@@ -2,6 +2,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
+import { getComments } from '@/api/comments'
 import { getCourseById } from '@/api/courses'
 import CourseDetail from '@/components/CourseDetail.vue'
 import { useCourseStore } from '@/stores/useCourseStore'
@@ -47,8 +48,10 @@ vi.mock('@/api/reviews', () => ({
   }),
 }))
 
+const authState = vi.hoisted(() => ({ isLoggedIn: true }))
+
 vi.mock('@/stores/useAuthStore', () => ({
-  useAuthStore: () => ({ isLoggedIn: true }),
+  useAuthStore: () => authState,
 }))
 
 vi.mock('@/api/comments', () => ({
@@ -81,6 +84,26 @@ describe('courseDetailView', () => {
 
     await flushPromises()
     expect(wrapper.findComponent(CourseDetail).exists()).toBe(true)
+  })
+
+  it('loads public course and reviews without requesting comments for guests', async () => {
+    authState.isLoggedIn = false
+    vi.mocked(getComments).mockClear()
+    try {
+      const router = createRouterMock('/course/1')
+      await router.isReady()
+      const wrapper = mount(CourseDetailView, {
+        global: { plugins: [router, createPinia()] },
+      })
+      await flushPromises()
+      expect(wrapper.findComponent(CourseDetail).props('isLoggedIn')).toBe(false)
+      expect(wrapper.text()).toContain('登入帳號以查看')
+      expect(vi.mocked(getComments)).not.toHaveBeenCalled()
+      wrapper.unmount()
+    }
+    finally {
+      authState.isLoggedIn = true
+    }
   })
 
   it('shows not found message when course does not exist', async () => {

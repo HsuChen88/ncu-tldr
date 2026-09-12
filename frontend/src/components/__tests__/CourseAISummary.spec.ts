@@ -1,6 +1,8 @@
 import type { CourseSummary } from '@/types'
 import { mount } from '@vue/test-utils'
-import { describe, expect, it } from 'vitest'
+import { createPinia, setActivePinia } from 'pinia'
+import { beforeEach, describe, expect, it } from 'vitest'
+import { useLoginPromptStore } from '@/stores/useLoginPromptStore'
 import CourseAISummary from '../CourseAISummary.vue'
 import CourseReviewForm from '../CourseReviewForm.vue'
 
@@ -20,6 +22,20 @@ const mockSummary: CourseSummary = {
 }
 
 describe('courseAISummary', () => {
+  beforeEach(() => setActivePinia(createPinia()))
+
+  it('hides summary details for guests and prompts before writing a review', async () => {
+    const wrapper = mount(CourseAISummary, {
+      props: { summary: mockSummary, locked: true },
+    })
+    expect(wrapper.text()).toContain('登入帳號以查看')
+    expect(wrapper.text()).not.toContain(mockSummary.overview)
+    await wrapper.get('.ai-summary__action-btn').trigger('click')
+    expect(useLoginPromptStore().visible).toBe(true)
+    expect(wrapper.findComponent(CourseReviewForm).exists()).toBe(false)
+    await wrapper.get('.ai-summary__reviews-btn').trigger('click')
+    expect(wrapper.emitted('openReviews')).toHaveLength(1)
+  })
   it('renders title when summary exists', () => {
     const wrapper = mount(CourseAISummary, {
       props: { summary: mockSummary },

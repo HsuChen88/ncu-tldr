@@ -80,4 +80,15 @@ describe('api client error routing', () => {
     ).rejects.toBeInstanceOf(ApiError)
     expect(useErrorStore().visible).toBe(false)
   })
+
+  it('does not redirect a guest when the initial auth probe has no session', async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(jsonResponse(401, { detail: 'Not authenticated' }))
+      .mockResolvedValueOnce(jsonResponse(401, { detail: 'No refresh session' }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    await expect(request('/api/v1/auth/me')).rejects.toMatchObject({ status: 401 })
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(useErrorStore().visible).toBe(false)
+  })
 })

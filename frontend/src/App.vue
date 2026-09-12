@@ -1,15 +1,25 @@
 <script setup lang="ts">
-import { RouterView } from 'vue-router'
+import { RouterView, useRoute, useRouter } from 'vue-router'
 /**
  * NCU-TLDR 課程評價平台 - 主頁面
  * 設計風格：Soft Modern Academic
  */
+import ConfirmDialog from './components/ConfirmDialog.vue'
 import ErrorToast from './components/ErrorToast.vue'
 import NavBar from './components/NavBar.vue'
 import { useErrorStore } from './stores/useErrorStore'
+import { useLoginPromptStore } from './stores/useLoginPromptStore'
 
 // 全站唯一的錯誤視窗：所有未處理例外與 5xx/網路錯誤都由 useErrorStore 匯流至此
 const errorStore = useErrorStore()
+const loginPrompt = useLoginPromptStore()
+const router = useRouter()
+const route = useRoute()
+
+function goToLogin() {
+  loginPrompt.close()
+  router.push({ name: 'login', query: { redirect: route.fullPath } })
+}
 </script>
 
 <template>
@@ -29,6 +39,16 @@ const errorStore = useErrorStore()
       :message="errorStore.message"
       :context="errorStore.context"
       @close="errorStore.close"
+    />
+
+    <ConfirmDialog
+      :visible="loginPrompt.visible"
+      title="請先登入"
+      description="登入帳號後即可使用此功能。"
+      confirm-label="前往登入"
+      cancel-label="稍後再說"
+      @confirm="goToLogin"
+      @cancel="loginPrompt.close"
     />
 
     <!-- 頁尾 -->

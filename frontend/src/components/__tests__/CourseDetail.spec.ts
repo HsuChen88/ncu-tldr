@@ -101,6 +101,22 @@ describe('courseDetail', () => {
     expect(wrapper.findComponent(CourseComments).exists()).toBe(true)
   })
 
+  it('locks the summary and comments for guests while retaining the history entry', () => {
+    const wrapper = mount(CourseDetail, {
+      props: { course: mockCourse, isLoggedIn: false },
+      global: {
+        plugins: [createPinia()],
+        stubs: { RouterLink: true },
+      },
+    })
+    expect(wrapper.text()).toContain('AI 統整摘要')
+    expect(wrapper.text()).toContain('匿名留言區')
+    expect(wrapper.findAll('.locked-panel__message')).toHaveLength(2)
+    expect(wrapper.text()).not.toContain('基礎課程')
+    expect(wrapper.findComponent(CourseComments).exists()).toBe(false)
+    expect(wrapper.find('.ai-summary__reviews-btn').exists()).toBe(true)
+  })
+
   it('passes empty array to comments when no comments', () => {
     const courseWithoutComments = { ...mockCourse, comments: undefined }
     const wrapper = mountCourseDetail(courseWithoutComments)

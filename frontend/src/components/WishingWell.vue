@@ -4,6 +4,8 @@ import type { WishCourse } from '@/types'
 import { computed, onMounted, shallowRef } from 'vue'
 import { RouterLink } from 'vue-router'
 import wishingWellImg from '@/assets/wishing_well_spritual_no_bg.png'
+import { useAuthStore } from '@/stores/useAuthStore'
+import { useLoginPromptStore } from '@/stores/useLoginPromptStore'
 import { useWishStore } from '@/stores/useWishStore'
 import WishingWellFormToast from './WishingWellFormToast.vue'
 import WishRankingList from './WishRankingList.vue'
@@ -13,11 +15,21 @@ const emit = defineEmits<{
 }>()
 
 const wishStore = useWishStore()
+const authStore = useAuthStore()
+const loginPrompt = useLoginPromptStore()
 const showWishForm = shallowRef(false)
 const previewWishes = computed(() => wishStore.sortedWishes.slice(0, 5))
 
 function handleSelectCourse(course: WishCourse) {
   emit('selectCourse', course)
+}
+
+function openWishForm() {
+  if (!authStore.isLoggedIn) {
+    loginPrompt.open()
+    return
+  }
+  showWishForm.value = true
 }
 
 onMounted(async () => {
@@ -55,7 +67,7 @@ onMounted(async () => {
           type="button"
           class="wishing-well__add-btn"
           aria-label="許願池"
-          @click="showWishForm = true"
+          @click="openWishForm"
         >
           <span class="wishing-well__add-wrap">
             <img

@@ -2,13 +2,15 @@
 import type { CourseComment } from '@/types'
 import { computed, ref } from 'vue'
 import { reactToReview } from '@/api/likes'
+import { useLoginPromptStore } from '@/stores/useLoginPromptStore'
 import StarRating from './StarRating.vue'
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   review: CourseComment
   courseId?: number
   showDelete?: boolean
-}>()
+  canReact?: boolean
+}>(), { canReact: true })
 
 const emit = defineEmits<{
   delete: [{ reviewId: number }]
@@ -25,10 +27,15 @@ const localVote = ref<VoteState>({
   dislikes: props.review.dislikes,
   userReaction: props.review.userReaction ?? null,
 })
+const loginPrompt = useLoginPromptStore()
 
 async function reactReview(reaction: 'like' | 'dislike') {
   if (props.courseId === undefined)
     return
+  if (!props.canReact) {
+    loginPrompt.open()
+    return
+  }
   const current = { ...localVote.value }
   const optimistic: VoteState = { ...current }
 

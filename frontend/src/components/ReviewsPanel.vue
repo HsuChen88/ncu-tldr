@@ -6,6 +6,7 @@ defineProps<{
   visible: boolean
   reviews: CourseComment[]
   courseId: number
+  canReact?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -67,6 +68,7 @@ function handleKeydown(e: KeyboardEvent) {
               :key="review.id"
               :review="review"
               :course-id="courseId"
+              :can-react="canReact"
             />
           </div>
           <div v-else class="rvp__empty">
