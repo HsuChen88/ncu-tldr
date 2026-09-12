@@ -6,6 +6,8 @@ import { getPosts } from '@/api/posts'
 import { useAuthStore } from '@/stores/useAuthStore'
 import { useLoginPromptStore } from '@/stores/useLoginPromptStore'
 
+const authStore = useAuthStore()
+const loginPrompt = useLoginPromptStore()
 const posts = shallowRef<Post[]>([])
 const index = shallowRef(0)
 const hovered = shallowRef(false)
@@ -58,6 +60,17 @@ function rotate() {
       },
     })
   })
+}
+
+/**
+ * 發文區整區需要登入，訪客不給 RouterLink —— 否則點下去只會被路由守衛
+ * 丟到 /login，泡泡本身也被卸載。改成按鈕就地開登入提示。
+ */
+const linkTag = computed(() => authStore.isLoggedIn ? 'RouterLink' : 'button')
+
+function promptWhenGuest() {
+  if (!authStore.isLoggedIn)
+    loginPrompt.open()
 }
 
 function closeBubble() {
@@ -113,11 +126,19 @@ onUnmounted(() => {
       </button>
     </div>
     <div ref="content" class="bubble-content">
-      <RouterLink v-if="current" :to="{ name: 'post-detail', params: { id: current.id } }" class="bubble-link">
+      <component
+        :is="linkTag"
+        v-if="current"
+        class="bubble-link"
+        v-bind="authStore.isLoggedIn
+          ? { to: { name: 'post-detail', params: { id: current.id } } }
+          : { type: 'button' }"
+        @click="promptWhenGuest"
+      >
         <span class="bubble-board">{{ current.board }}{{ current.is_demo ? ' · 範例' : '' }}</span>
         <strong class="bubble-title">{{ current.title }}</strong>
         <span class="bubble-bottom">來看看大家在聊什麼 → <span>{{ index + 1 }} / {{ posts.length }}</span></span>
-      </RouterLink>
+      </component>
       <p v-else-if="loading" class="bubble-state">
         正在尋找新話題…
       </p>
@@ -126,9 +147,15 @@ onUnmounted(() => {
           重試
         </button>
       </p>
-      <RouterLink v-else :to="{ name: 'posts' }" class="bubble-link">
+      <component
+        :is="linkTag"
+        v-else
+        class="bubble-link"
+        v-bind="authStore.isLoggedIn ? { to: { name: 'posts' } } : { type: 'button' }"
+        @click="promptWhenGuest"
+      >
         來分享第一篇文章 →
-      </RouterLink>
+      </component>
     </div>
   </aside>
 </template>
@@ -140,7 +167,8 @@ onUnmounted(() => {
 .bubble-label { font-size: 12px; font-weight: 600; color: #47694f; }
 .bubble-close { display: grid; place-items: center; border: 0; border-radius: 50%; background: transparent; color: var(--color-text-secondary); cursor: pointer; padding: 6px; }
 .bubble-close:hover, .bubble-close:focus-visible { background: #edf3ed; color: #365b43; }
-.bubble-link { display: flex; flex-direction: column; gap: 8px; color: inherit; text-decoration: none; }
+/* 訪客時這個元素是 <button>，需要抹掉瀏覽器預設樣式才能和連結長得一樣。 */
+.bubble-link { display: flex; flex-direction: column; gap: 8px; width: 100%; padding: 0; border: 0; background: transparent; font: inherit; text-align: left; color: inherit; text-decoration: none; cursor: pointer; }
 .bubble-board { font-size: 11px; color: var(--color-text-muted); }
 .bubble-title { font-size: 15px; line-height: 1.6; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
 .bubble-bottom { display: flex; justify-content: space-between; font-size: 11px; color: #66826b; margin-top: 4px; }
