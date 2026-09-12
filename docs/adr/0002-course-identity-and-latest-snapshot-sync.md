@@ -1,6 +1,6 @@
 # ADR 0002：課程身分模型——以「課號 + 教師組合」界定一門課，課程資料採最新快照覆寫
 
-- **狀態**：Accepted（尚未實作；本 ADR 先行定案，migration 與 `sync_courses` 改寫另行處理）
+- **狀態**：Accepted（已實作於 `worktree-adr-course-identity`，migration v29–v33）
 - **日期**：2026-09-12
 - **關聯模組**：`app.services.sync_courses`、`app.tasks.course_tasks`、`app.api.v1.endpoints.admin`（`POST /api/v1/admin/sync`）、`courses` / `course_teachers` / `course_times` / `course_departments` / `course_colleges` 資料表
 - **關聯規範**：AGENTS.md「Database and migrations」——本 ADR 所規劃的 migration 屬破壞性變更，必須依該章節採 expand/contract，並與 `docs/database_design.md` 同批更新。
@@ -144,7 +144,7 @@ course_colleges    (course_id, college_id)           -- 最新快照
 
 - **內容定址而非位置定址。** 同一份 `all.json` 在任何資料庫重建，姓名版算出的 `teacher_key` 都相同；id 版則取決於 `teachers` 表的插入順序，使 dev / test / prod 的同一門課持有不同的身分鍵，測試 fixture 不再可攜。
 - **`teachers` 表重建不會摧毀身分。** 資料重置或序列重設後 id 會變，id 版的每門課都會分裂並切斷評價；姓名版不受影響。
-- **同步維持單階段。** 現行 `generate_course_sync_sql` 產生純文字 SQL，姓名直接內嵌、關聯靠 `JOIN teachers t ON t.name = ...` 在資料庫端解析，全程不需讀回任何 id。改用 id 則須先寫入 `teachers` 再取回 id 才能計算身分鍵，且該計算結果還要作為 `ON CONFLICT` 的目標。
+- **同步維持單階段。** `generate_course_sync_sql` 以陣列參數送出姓名，關聯靠 `JOIN teachers t ON t.name = ...` 在資料庫端解析，全程不需讀回任何 id。改用 id 則須先寫入 `teachers` 再取回 id 才能計算身分鍵，且該計算結果還要作為 `ON CONFLICT` 的目標。
 - **可讀。** `"李韋宗|姚學麟"` 在 SQL console 中可直接判讀；`"12|47"` 不能。這是決定課程身分的鍵，事故排查時第一個要看的就是它。
 
 長度不構成理由：實測最長 127 字元，遠低於 Postgres B-tree 索引上限。
@@ -177,6 +177,17 @@ DELETE FROM course_times WHERE course_id IN (<本次快照涵蓋的 course_id>);
 `course_teachers` 不需要此處理：教師組合屬於身分，該列的教師集合恆定不變。
 
 **`last_semester`：** 每次同步直接賦值為當次快照的 `data.semester`，不做比較。此賦值的正確性由 §3.4 的守門條件保證。
+
+### 3.3.1 值一律以參數傳遞，不得內嵌於 SQL
+
+課程資料是擷取而來的文字，`syllabus.content` 最長 28,378 字，其中含引號、反斜線與冒號（115-1 快照實測：757 列含冒號、39 列含單引號、4 列含反斜線）。手寫字串跳脫在這種輸入上**同時不安全且不正確**：
+
+- 冒號會被 SQLAlchemy 的 `text()` 解讀為綁定參數，語句直接語法錯誤；
+- 在預設的 `standard_conforming_strings` 下反斜線本就不是跳脫字元，把它加倍會**把資料改壞**。
+
+因此所有值以陣列參數傳遞，SQL 端用 `unnest(CAST(:param AS text[]))` 展開。副作用是每次同步送出的 SQL 文字從 703 KiB 降到約 5 KiB。
+
+註：`text()` 不會把 `:param::type` 視為綁定參數（其正規表達式不允許參數後緊接冒號），型別轉換一律寫成 `CAST(:param AS type)`。
 
 ### 3.4 同步的方向性與非破壞性
 
@@ -231,6 +242,10 @@ JOIN departments d ON d.code = v.department_code
 課程的 `departmentIds` / `collegeIds` 為空陣列**不視為錯誤**，僅記錄警告——它在語意上是合法的（課程未掛任何系所），設為錯誤會讓未來一筆合法資料中斷整個排程。
 
 兩份快照實測此三項皆為 0 筆違規，且無課程缺系所或缺學院。此驗證是為長期排程而設的防線，非修補現有缺陷。
+
+拋出的例外訊息會帶上前 5 筆失敗原因（其餘只進 log），因為這段訊息會寫進 `course_sync_runs.error_message`——只給一個數量對讀取記錄的人毫無幫助。
+
+**實作時另外發現**：`departments.name` 上有一條 `uq_departments_name`。115-1 快照中「生命科學系」與「認知神經科學研究所碩士班」各出現兩次（不同代碼、分屬理學院與生醫理工學院），因為系所在學院間移轉期間會同時掛在兩邊。該約束會讓同步在寫入 `departments` 時就整批失敗。`code` 才是自然鍵，`name` 的唯一性從未成立，只是舊快照恰好沒有反例；已於 migration v33 移除（`colleges` 本就沒有對應約束）。
 
 #### 3.7.2 同步執行記錄
 
@@ -363,7 +378,7 @@ course_sync_runs
 ## 8. 測試計畫
 
 - 以 `backend/scripts/all.json`（114-2，格式 2.0.0）與 `all-new.json`（115-1，格式 3.0.0）為 fixture，驗證依序同步兩次後：`courses` 為 4146 列、既有 `courses.id` 不變、`last_semester` 對 187 個跨學期重開的身分更新為 115-1。
-- 驗證 `syllabus_*` 三欄：115-1 有 2187/2266 門課帶 syllabus，同步後應如實寫入；`syllabus` 為 null 的 79 門與只存在於 114-2 的課程應維持空值。
+- 驗證 `syllabus_*` 三欄：115-1 有 2187/2266 門課帶 syllabus 物件（其中 11 門的 `content` 本身為空，故寫入後非空者為 2176），同步後應如實寫入；`syllabus` 為 null 的 79 門與只存在於 114-2 的課程應維持空值。
 - 同一份快照連續同步兩次，結果須完全相同（冪等性）。
 - 針對教師換人的課程，驗證新舊兩列各自持有獨立的 `course_id`，且第一次同步後建立的 review 仍掛在舊列。
 - 驗證 `teacher_key` 對教師順序調換不敏感。
@@ -374,7 +389,21 @@ course_sync_runs
 - 驗證執行記錄（§3.7.2）：成功、失敗、拒絕三種路徑各寫入一筆 `course_sync_runs`，`affected` 的各表列數與實際寫入相符。
 - 驗證 `GET /api/v1/admin/sync/{job_id}`：未取走的 job 回報 `queued`；缺少或錯誤的 `x-sync-secret-key` 回 401。
 
-**上線前量測（非自動化測試）**：以完整快照實測一次同步的耗時與鎖定範圍。目前為 9 個 statement、約 440KB SQL 於單一 transaction，加上三張關聯表的刪除後插入後規模再增，而 `arq_job_timeout` 為 300 秒。依 AGENTS.md「Consider existing data and lock duration」，須在正式啟用排程前取得實測值，必要時調整 timeout 或分批提交。
+### 8.1 交易成本實測
+
+依 AGENTS.md「Consider existing data and lock duration」，於 Postgres 18 實測完整快照同步：
+
+| 情境 | 耗時 | 最慢的單一 statement |
+|---|---|---|
+| 114-2 匯入空庫 | 0.38–0.46 s | `course_times` 寫入 5466 列，101 ms |
+| 115-1 疊加其上 | 0.48–0.83 s | `courses` 寫入 2266 列，424 ms |
+| 115-1 重播（穩定態） | 0.41–0.50 s | `courses` 2266 列，152 ms |
+
+**耗時遠低於 `arq_job_timeout`（300 秒），不需調整，也不需分批提交。**
+
+鎖定範圍方面，交易期間對共用資料表只取得 `RowExclusiveLock`（寫入用，不阻擋讀取）、`AccessShareLock` 與外鍵檢查的 `RowShareLock`。唯一的 `AccessExclusiveLock` 落在 `_sync_course_scope` 暫存表及其索引與 TOAST——暫存表是 session 私有的，不影響任何其他連線。**同步不會阻擋站上的讀取流量。**
+
+參數化後每次同步送出的 SQL 文字約 5 KiB（原為 703 KiB），值以陣列參數傳遞。
 
 ## 9. 待確認事項
 
