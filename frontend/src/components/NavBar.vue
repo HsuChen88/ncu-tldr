@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // NavBar 元件 - 磨砂玻璃效果導航列
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
-import { RouterLink, useRoute } from 'vue-router'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import { useAuthStore } from '@/stores/useAuthStore'
 import { useLoginPromptStore } from '@/stores/useLoginPromptStore'
@@ -14,6 +14,7 @@ const showLogoutConfirm = ref(false)
 const authStore = useAuthStore()
 const loginPrompt = useLoginPromptStore()
 const route = useRoute()
+const router = useRouter()
 
 const navItems = computed(() => [
   { name: 'home', label: '首頁', requiresAuth: false },
@@ -60,6 +61,7 @@ function handleLogout() {
 async function confirmLogout() {
   showLogoutConfirm.value = false
   await authStore.logout()
+  await router.replace({ name: 'home' })
 }
 
 function closeMenu() {
