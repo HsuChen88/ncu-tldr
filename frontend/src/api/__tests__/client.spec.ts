@@ -63,6 +63,22 @@ describe('api client error routing', () => {
     expect(useErrorStore().visible).toBe(false)
   })
 
+  it('renders a FastAPI validation detail as text instead of [object Object]', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse(422, {
+      detail: [{
+        type: 'int_parsing',
+        loc: ['path', 'course_id'],
+        msg: 'Input should be a valid integer, unable to parse string as an integer',
+        input: 'NaN',
+      }],
+    })))
+
+    await expect(request('/api/v1/courses/NaN/reviews')).rejects.toMatchObject({
+      status: 422,
+      message: 'path.course_id: Input should be a valid integer, unable to parse string as an integer',
+    })
+  })
+
   it('reports a network failure as a status-0 ApiError', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')))
 

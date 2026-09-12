@@ -52,7 +52,8 @@ async function doFetch(path: string, options: RequestInit): Promise<Response> {
 }
 
 interface ErrorBody {
-  detail?: string
+  /** FastAPI 422 回傳的是 `[{ loc, msg, type }]`，其餘錯誤才是字串。 */
+  detail?: unknown
   errorId?: string
 }
 
@@ -64,6 +65,31 @@ async function readErrorBody(response: Response): Promise<ErrorBody> {
     // ignore json parse errors
     return {}
   }
+}
+
+/**
+ * 把後端的 `detail` 轉成可讀訊息。直接丟給 `Error` 會把驗證錯誤陣列
+ * 變成 `[object Object]`，錯誤回報就失去了追查價值。
+ */
+function describeDetail(detail: unknown, fallback: string): string {
+  if (typeof detail === 'string')
+    return detail || fallback
+  if (detail === null || detail === undefined)
+    return fallback
+
+  const items = Array.isArray(detail) ? detail : [detail]
+  const messages = items.flatMap((item) => {
+    if (typeof item === 'string')
+      return [item]
+    if (typeof item !== 'object' || item === null)
+      return []
+    const { loc, msg } = item as { loc?: unknown, msg?: unknown }
+    if (typeof msg !== 'string')
+      return []
+    return [Array.isArray(loc) ? `${loc.join('.')}: ${msg}` : msg]
+  })
+
+  return messages.length > 0 ? messages.join('; ') : fallback
 }
 
 /**
@@ -122,7 +148,7 @@ export async function request<T>(path: string, options: RequestOptions = {}, _is
     if (response.status === 401) {
       if (NON_REFRESHABLE_401_PATHS.has(path) || path === AUTH_PROBE_PATH) {
         const body = await readErrorBody(response)
-        throw new ApiError(body.detail ?? 'Unauthorized', 401, body.errorId)
+        throw new ApiError(describeDetail(body.detail, 'Unauthorized'), 401, body.errorId)
       }
       const { useAuthStore } = await import('@/stores/useAuthStore')
       useAuthStore().logout().catch(() => {
@@ -135,7 +161,7 @@ export async function request<T>(path: string, options: RequestOptions = {}, _is
 
     const body = await readErrorBody(response)
     const error = new ApiError(
-      body.detail ?? `Request failed with status ${response.status}`,
+      describeDetail(body.detail, `Request failed with status ${response.status}`),
       response.status,
       body.errorId,
     )
