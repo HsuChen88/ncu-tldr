@@ -9,15 +9,24 @@ import PostForm from '../PostForm.vue'
 const { push } = vi.hoisted(() => ({ push: vi.fn() }))
 vi.mock('vue-router', () => ({ useRouter: () => ({ push }) }))
 vi.mock('@/api/posts', () => ({ getPosts: vi.fn(), getBoards: vi.fn(), createPost: vi.fn() }))
+vi.mock('gsap', () => ({
+  default: {
+    context: () => ({ add: (callback: () => void) => callback(), revert: vi.fn() }),
+    to: (_target: unknown, options: { onComplete?: () => void }) => options.onComplete?.(),
+    fromTo: (_target: unknown, _from: unknown, options: { onComplete?: () => void }) => options.onComplete?.(),
+  },
+}))
 const posts: Post[] = [1, 2].map(id => ({ id, title: `文章 ${id}`, board: '閒聊', author: '範例文章', content: '<script>unsafe</script>', is_demo: true, created_at: '2026-09-12T00:00:00Z' }))
 const global = { stubs: { RouterLink: RouterLinkStub } }
 
 beforeEach(() => {
+  vi.stubGlobal('matchMedia', () => ({ matches: false }))
   vi.mocked(getPosts).mockResolvedValue(posts)
   vi.mocked(getBoards).mockResolvedValue(['校園生活', '閒聊'])
 })
 afterEach(() => {
   vi.useRealTimers()
+  vi.unstubAllGlobals()
   vi.clearAllMocks()
 })
 
@@ -40,11 +49,24 @@ describe('forum', () => {
     await wrapper.trigger('focusout')
     await vi.advanceTimersByTimeAsync(6000)
     expect(wrapper.text()).toContain('文章 1')
-    await wrapper.get('button').trigger('click')
-    await vi.advanceTimersByTimeAsync(6000)
-    expect(wrapper.text()).toContain('文章 1')
     wrapper.unmount()
     expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('closes without a playback control and returns on a new home mount', async () => {
+    vi.useFakeTimers()
+    const wrapper = mount(PostBubble, { global })
+    await flushPromises()
+    expect(wrapper.text()).not.toContain('播放')
+    expect(wrapper.text()).not.toContain('暫停')
+    await wrapper.get('[aria-label="關閉發文區文章泡泡"]').trigger('click')
+    expect(wrapper.find('[aria-label="發文區文章輪播"]').exists()).toBe(false)
+    expect(vi.getTimerCount()).toBe(0)
+    wrapper.unmount()
+    const reopened = mount(PostBubble, { global })
+    await flushPromises()
+    expect(reopened.find('[aria-label="發文區文章輪播"]').exists()).toBe(true)
+    reopened.unmount()
   })
 
   it('keeps a bubble visible when empty or failed and retries', async () => {
@@ -52,7 +74,7 @@ describe('forum', () => {
     const wrapper = mount(PostBubble, { global })
     await flushPromises()
     expect(wrapper.text()).toContain('文章暫時無法載入')
-    await wrapper.get('button').trigger('click')
+    await wrapper.get('.bubble-state button').trigger('click')
     await flushPromises()
     expect(wrapper.text()).toContain('來分享第一篇文章')
     wrapper.unmount()
