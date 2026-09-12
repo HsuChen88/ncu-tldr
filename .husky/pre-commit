@@ -49,7 +49,7 @@ run_checks() {
         exit 1
     fi
 
-    cd ..
+    cd "$ROOT"
 }
 
 print_msg "$G" "🚀 [Pre-commit] Starting checks..."
