@@ -22,7 +22,9 @@ class Department(Base):
     )  # type: ignore[name-defined]
 
     __table_args__ = (
+        # code is the natural key. name is deliberately not unique: a department moving
+        # between colleges is listed under both at once, which the 115-1 snapshot does
+        # twice. See migration v33.
         UniqueConstraint("code", name="uq_departments_code"),
-        UniqueConstraint("name", name="uq_departments_name"),
         Index("idx_departments_college_id", "college_id"),
     )
