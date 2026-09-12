@@ -1,11 +1,18 @@
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { describe, expect, it, vi } from 'vitest'
+import { useAuthStore } from '@/stores/useAuthStore'
 import { useLoginPromptStore } from '@/stores/useLoginPromptStore'
 import NavBar from '../NavBar.vue'
 
+const { replace } = vi.hoisted(() => ({ replace: vi.fn() }))
+
 vi.mock('@/api/client', () => ({
   getDataSourceLabel: vi.fn(() => 'Mock'),
+}))
+
+vi.mock('@/api/auth', () => ({
+  logoutApi: vi.fn().mockResolvedValue(undefined),
 }))
 
 vi.mock('vue-router', () => ({
@@ -14,6 +21,7 @@ vi.mock('vue-router', () => ({
     template: '<a><slot /></a>',
   },
   useRoute: () => ({ name: 'home' }),
+  useRouter: () => ({ replace }),
 }))
 
 describe('navBar', () => {
@@ -52,6 +60,30 @@ describe('navBar', () => {
     expect(buttons.map(button => button.text())).toContain('我的評價')
     await buttons.find(button => button.text() === '發文區')?.trigger('click')
     expect(useLoginPromptStore(pinia).visible).toBe(true)
+  })
+
+  it('returns to the public home page after confirming logout', async () => {
+    replace.mockClear()
+    const pinia = createPinia()
+    const authStore = useAuthStore(pinia)
+    authStore.user = {
+      id: 'test-user',
+      email: 'test@example.invalid',
+      displayName: 'Test',
+      isActive: true,
+      isAdmin: false,
+      emailVerified: true,
+    }
+    const wrapper = mount(NavBar, { global: { plugins: [pinia] }, attachTo: document.body })
+
+    await wrapper.get('.navbar__actions button').trigger('click')
+    const confirmButton = document.body.querySelector('.cd-btn--confirm') as HTMLButtonElement
+    confirmButton.click()
+    await flushPromises()
+
+    expect(authStore.isLoggedIn).toBe(false)
+    expect(replace).toHaveBeenCalledExactlyOnceWith({ name: 'home' })
+    wrapper.unmount()
   })
 
   it('applies scrolled class when scrolled', async () => {
