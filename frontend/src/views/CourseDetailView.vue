@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import type { SubmitReviewInput } from '@/api/reviews'
-import { computed, onMounted, watch } from 'vue'
+import { computed, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import CourseDetail from '@/components/CourseDetail.vue'
+import { useAuthStore } from '@/stores/useAuthStore'
 import { useCommentStore } from '@/stores/useCommentStore'
 import { useCourseStore } from '@/stores/useCourseStore'
 import { useErrorStore } from '@/stores/useErrorStore'
@@ -12,6 +13,7 @@ const route = useRoute()
 const courseStore = useCourseStore()
 const reviewStore = useReviewStore()
 const commentStore = useCommentStore()
+const authStore = useAuthStore()
 const errorStore = useErrorStore()
 
 const courseId = computed(() => {
@@ -29,7 +31,8 @@ async function loadData() {
   try {
     await courseStore.fetchCourseById(courseId.value)
     await reviewStore.fetchReviews(courseId.value)
-    await commentStore.fetchComments(courseId.value)
+    if (authStore.isLoggedIn)
+      await commentStore.fetchComments(courseId.value)
   }
   catch (err) {
     errorStore.captureException(err)
@@ -68,8 +71,7 @@ async function handleSubmitReview(payload: SubmitReviewInput) {
   await courseStore.fetchCourseById(courseId.value)
 }
 
-watch(courseId, loadData)
-onMounted(loadData)
+watch([courseId, () => authStore.isLoggedIn], loadData, { immediate: true })
 </script>
 
 <template>
@@ -79,6 +81,7 @@ onMounted(loadData)
         :course="course"
         :reviews="reviews"
         :comments="comments"
+        :is-logged-in="authStore.isLoggedIn"
         @reply="handleReply"
         @delete-comment="handleDeleteComment"
         @submit-review="handleSubmitReview"

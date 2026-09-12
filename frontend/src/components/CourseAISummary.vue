@@ -2,13 +2,16 @@
 import type { SubmitReviewInput } from '@/api/reviews'
 import type { CourseSummary } from '@/types'
 import { ref } from 'vue'
+import { useLoginPromptStore } from '@/stores/useLoginPromptStore'
 import CourseReviewForm from './CourseReviewForm.vue'
 import GradingPieChart from './GradingPieChart.vue'
+import LoginLockedPanel from './LoginLockedPanel.vue'
 
-defineProps<{
+const props = withDefaults(defineProps<{
   summary: CourseSummary | undefined
   courseName?: string
-}>()
+  locked?: boolean
+}>(), { locked: false })
 
 const emit = defineEmits<{
   openReviews: []
@@ -16,6 +19,15 @@ const emit = defineEmits<{
 }>()
 
 const showReviewForm = ref(false)
+const loginPrompt = useLoginPromptStore()
+
+function openReviewForm() {
+  if (props.locked) {
+    loginPrompt.open()
+    return
+  }
+  showReviewForm.value = true
+}
 
 // 純轉發：未評分的項目必須以 null 抵達 API，不可在這裡折成 0。
 function handleSubmitReview(payload: SubmitReviewInput) {
@@ -24,7 +36,17 @@ function handleSubmitReview(payload: SubmitReviewInput) {
 </script>
 
 <template>
-  <section v-if="summary" class="ai-summary" aria-label="AI 統整摘要">
+  <LoginLockedPanel v-if="locked" title="AI 統整摘要">
+    <template #actions>
+      <button class="ai-summary__reviews-btn" type="button" @click="emit('openReviews')">
+        查看歷史評價 →
+      </button>
+      <button class="ai-summary__action-btn" type="button" @click="openReviewForm">
+        撰寫評價
+      </button>
+    </template>
+  </LoginLockedPanel>
+  <section v-else-if="summary" class="ai-summary" aria-label="AI 統整摘要">
     <header class="ai-summary__header">
       <h3 class="ai-summary__title">
         AI 統整摘要
@@ -32,7 +54,7 @@ function handleSubmitReview(payload: SubmitReviewInput) {
       <button class="ai-summary__reviews-btn" type="button" @click="emit('openReviews')">
         以下統整來自 {{ summary.reviewCount }} 則評價 →
       </button>
-      <button class="ai-summary__action-btn" type="button" @click="showReviewForm = true">
+      <button class="ai-summary__action-btn" type="button" @click="openReviewForm">
         撰寫評價
       </button>
     </header>
@@ -89,22 +111,15 @@ function handleSubmitReview(payload: SubmitReviewInput) {
         <p class="ai-summary__empty-text">
           你是第一個留下修課經驗的人，第一個撰寫的人可獲得最多積分！
         </p>
-        <button class="ai-summary__empty-btn" type="button" @click="showReviewForm = true">
+        <button class="ai-summary__empty-btn" type="button" @click="openReviewForm">
           撰寫評價
         </button>
       </div>
     </div>
-
-    <CourseReviewForm
-      v-if="showReviewForm"
-      :course-name="courseName ?? ''"
-      @close="showReviewForm = false"
-      @submit="handleSubmitReview"
-    />
   </section>
 
   <CourseReviewForm
-    v-if="summary && showReviewForm"
+    v-if="!locked && showReviewForm"
     :course-name="courseName ?? ''"
     @close="showReviewForm = false"
     @submit="handleSubmitReview"

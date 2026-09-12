@@ -2,10 +2,12 @@ import { describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import router from '../index'
 
+const auth = vi.hoisted(() => ({ isLoggedIn: true }))
+
 vi.mock('@/stores/useAuthStore', () => ({
   useAuthStore: () => ({
     hydrateFromStorage: vi.fn().mockResolvedValue(undefined),
-    isLoggedIn: true,
+    get isLoggedIn() { return auth.isLoggedIn },
   }),
 }))
 
@@ -22,11 +24,34 @@ describe('router', () => {
     expect(detailRoute?.path).toBe('/course/:id')
   })
 
-  it('has a protected wishlist route', () => {
+  it('keeps the full wishlist ranking public', () => {
     const wishlistRoute = router.getRoutes().find(r => r.name === 'wishlist')
     expect(wishlistRoute).toBeDefined()
     expect(wishlistRoute?.path).toBe('/wishlist')
-    expect(wishlistRoute?.meta.requiresAuth).toBe(true)
+    expect(wishlistRoute?.meta.requiresAuth).toBeUndefined()
+  })
+
+  it('keeps home and course detail public while protecting the forum', () => {
+    expect(router.getRoutes().find(r => r.name === 'home')?.meta.requiresAuth).toBeUndefined()
+    expect(router.getRoutes().find(r => r.name === 'course-detail')?.meta.requiresAuth).toBeUndefined()
+    expect(router.getRoutes().find(r => r.name === 'posts')?.meta.requiresAuth).toBe(true)
+    expect(router.getRoutes().find(r => r.name === 'post-detail')?.meta.requiresAuth).toBe(true)
+  })
+
+  it('allows a guest to navigate between home and course detail', async () => {
+    auth.isLoggedIn = false
+    try {
+      await router.push('/')
+      expect(router.currentRoute.value.name).toBe('home')
+      await router.push('/course/1')
+      expect(router.currentRoute.value.name).toBe('course-detail')
+      await router.push('/posts')
+      expect(router.currentRoute.value.name).toBe('login')
+      expect(router.currentRoute.value.query.redirect).toBe('/posts')
+    }
+    finally {
+      auth.isLoggedIn = true
+    }
   })
 
   it('course detail route accepts id param', () => {

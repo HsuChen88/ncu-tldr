@@ -1,6 +1,8 @@
 import type { CourseComment } from '@/types'
 import { mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { useLoginPromptStore } from '@/stores/useLoginPromptStore'
 import ReviewCard from '../ReviewCard.vue'
 
 const mockReactToReview = vi.hoisted(() => vi.fn())
@@ -28,7 +30,21 @@ function mountCard(review = mockReview, courseId?: number, showDelete = false) {
 
 describe('reviewCard', () => {
   beforeEach(() => {
+    setActivePinia(createPinia())
+    mockReactToReview.mockClear()
     mockReactToReview.mockResolvedValue({ likes: 6, dislikes: 1, userReaction: 'like' })
+  })
+
+  it('prompts guests without sending votes or changing counts', async () => {
+    const wrapper = mount(ReviewCard, {
+      props: { review: mockReview, courseId: 1, canReact: false },
+    })
+    await wrapper.get('[aria-label="按讚"]').trigger('click')
+    expect(useLoginPromptStore().visible).toBe(true)
+    expect(mockReactToReview).not.toHaveBeenCalled()
+    expect(wrapper.get('[aria-label="按讚"]').text()).toContain('5')
+    await wrapper.get('[aria-label="倒讚"]').trigger('click')
+    expect(mockReactToReview).not.toHaveBeenCalled()
   })
 
   it('renders review title', () => {

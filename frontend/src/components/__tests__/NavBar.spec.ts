@@ -1,6 +1,7 @@
 import { mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { describe, expect, it, vi } from 'vitest'
+import { useLoginPromptStore } from '@/stores/useLoginPromptStore'
 import NavBar from '../NavBar.vue'
 
 vi.mock('@/api/client', () => ({
@@ -41,6 +42,16 @@ describe('navBar', () => {
     const wrapper = mountNavBar()
     expect(wrapper.text()).toContain('登入')
     expect(wrapper.text()).toContain('註冊')
+  })
+
+  it('prompts guests for forum and personal reviews without navigating', async () => {
+    const pinia = createPinia()
+    const wrapper = mount(NavBar, { global: { plugins: [pinia] } })
+    const buttons = wrapper.findAll('.navbar__links button')
+    expect(buttons.map(button => button.text())).toContain('發文區')
+    expect(buttons.map(button => button.text())).toContain('我的評價')
+    await buttons.find(button => button.text() === '發文區')?.trigger('click')
+    expect(useLoginPromptStore(pinia).visible).toBe(true)
   })
 
   it('applies scrolled class when scrolled', async () => {

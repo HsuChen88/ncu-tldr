@@ -7,6 +7,7 @@ import CourseAISummary from '@/components/CourseAISummary.vue'
 import CourseBasicInfo from '@/components/CourseBasicInfo.vue'
 import CourseComments from '@/components/CourseComments.vue'
 import CourseStarEvaluation from '@/components/CourseStarEvaluation.vue'
+import LoginLockedPanel from '@/components/LoginLockedPanel.vue'
 import ReviewsPanel from '@/components/ReviewsPanel.vue'
 import SearchBar from '@/components/SearchBar.vue'
 import TimeSlotButton from '@/components/TimeSlotButton.vue'
@@ -14,11 +15,12 @@ import TimeSlotPanel from '@/components/TimeSlotPanel.vue'
 import { useSavedCourses } from '@/composables/useSavedCourses'
 import { useCourseStore } from '@/stores/useCourseStore'
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   course: Course
   reviews?: CourseComment[]
   comments?: CourseComment[]
-}>()
+  isLoggedIn?: boolean
+}>(), { isLoggedIn: true })
 const emit = defineEmits<{
   reply: [{ parentId: number, content: string }]
   deleteComment: [{ commentId: number }]
@@ -124,16 +126,19 @@ function handleSubmitReview(payload: SubmitReviewInput) {
           <CourseAISummary
             :summary="course.summary"
             :course-name="course.name"
+            :locked="!isLoggedIn"
             @open-reviews="showReviewsPanel = true"
             @submit-review="handleSubmitReview"
           />
           <CourseComments
+            v-if="isLoggedIn"
             :course-id="course.id"
             :comments="comments ?? []"
             @reply="handleReply"
             @delete-comment="handleDeleteComment"
             @submit-comment="handleSubmitComment"
           />
+          <LoginLockedPanel v-else title="匿名留言區" />
         </div>
       </div>
     </main>
@@ -141,6 +146,7 @@ function handleSubmitReview(payload: SubmitReviewInput) {
       :visible="showReviewsPanel"
       :reviews="reviews ?? []"
       :course-id="course.id"
+      :can-react="isLoggedIn"
       @close="showReviewsPanel = false"
     />
   </div>

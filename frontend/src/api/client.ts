@@ -3,6 +3,7 @@ const NON_REFRESHABLE_401_PATHS = new Set([
   '/api/v1/auth/register',
   '/api/v1/auth/refresh',
 ])
+const AUTH_PROBE_PATH = '/api/v1/auth/me'
 
 /** `status` used when `fetch` itself failed and no HTTP response ever arrived. */
 export const NETWORK_ERROR_STATUS = 0
@@ -104,6 +105,8 @@ export async function request<T>(path: string, options: RequestOptions = {}, _is
   if (shouldAttemptRefresh(path, _isRetry, response.status)) {
     const refreshResponse = await doFetch('/api/v1/auth/refresh', { method: 'POST' })
     if (!refreshResponse.ok) {
+      if (path === AUTH_PROBE_PATH)
+        throw new ApiError('Not authenticated', 401)
       const { useAuthStore } = await import('@/stores/useAuthStore')
       useAuthStore().logout().catch(() => {
         // ignore logout errors in error handler
@@ -117,7 +120,7 @@ export async function request<T>(path: string, options: RequestOptions = {}, _is
 
   if (!response.ok) {
     if (response.status === 401) {
-      if (NON_REFRESHABLE_401_PATHS.has(path)) {
+      if (NON_REFRESHABLE_401_PATHS.has(path) || path === AUTH_PROBE_PATH) {
         const body = await readErrorBody(response)
         throw new ApiError(body.detail ?? 'Unauthorized', 401, body.errorId)
       }

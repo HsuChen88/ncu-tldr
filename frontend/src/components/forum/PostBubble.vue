@@ -2,6 +2,8 @@
 import type { Post } from '@/api/posts'
 import { computed, onMounted, onUnmounted, shallowRef } from 'vue'
 import { getPosts } from '@/api/posts'
+import { useAuthStore } from '@/stores/useAuthStore'
+import { useLoginPromptStore } from '@/stores/useLoginPromptStore'
 
 const posts = shallowRef<Post[]>([])
 const index = shallowRef(0)
@@ -11,6 +13,8 @@ const paused = shallowRef(false)
 const loading = shallowRef(true)
 const error = shallowRef(false)
 const current = computed(() => posts.value[index.value])
+const authStore = useAuthStore()
+const loginPrompt = useLoginPromptStore()
 let timer: ReturnType<typeof setInterval> | undefined
 async function load() {
   loading.value = true
@@ -39,7 +43,12 @@ onUnmounted(() => clearInterval(timer))
         {{ paused ? '播放' : '暫停' }}
       </button>
     </div>
-    <RouterLink v-if="current" :to="{ name: 'post-detail', params: { id: current.id } }" class="bubble-link">
+    <button v-if="current && !authStore.isLoggedIn" type="button" class="bubble-link" @click="loginPrompt.open">
+      <span class="bubble-board">{{ current.board }}{{ current.is_demo ? ' · 範例' : '' }}</span>
+      <strong class="bubble-title">{{ current.title }}</strong>
+      <span class="bubble-bottom">來看看大家在聊什麼 → <span>{{ index + 1 }} / {{ posts.length }}</span></span>
+    </button>
+    <RouterLink v-else-if="current" :to="{ name: 'post-detail', params: { id: current.id } }" class="bubble-link">
       <span class="bubble-board">{{ current.board }}{{ current.is_demo ? ' · 範例' : '' }}</span>
       <strong class="bubble-title">{{ current.title }}</strong>
       <span class="bubble-bottom">來看看大家在聊什麼 → <span>{{ index + 1 }} / {{ posts.length }}</span></span>
@@ -52,6 +61,9 @@ onUnmounted(() => clearInterval(timer))
         重試
       </button>
     </p>
+    <button v-else-if="!authStore.isLoggedIn" type="button" class="bubble-link" @click="loginPrompt.open">
+      來分享第一篇文章 →
+    </button>
     <RouterLink v-else :to="{ name: 'posts' }" class="bubble-link">
       來分享第一篇文章 →
     </RouterLink>
@@ -64,7 +76,7 @@ onUnmounted(() => clearInterval(timer))
 .bubble-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
 .bubble-label { font-size: 12px; font-weight: 600; color: #47694f; }
 .bubble-pause { border: 0; background: transparent; color: var(--color-text-secondary); font-size: 11px; cursor: pointer; padding: 5px; }
-.bubble-link { display: flex; flex-direction: column; gap: 8px; color: inherit; text-decoration: none; }
+.bubble-link { display: flex; width: 100%; flex-direction: column; gap: 8px; padding: 0; border: 0; background: transparent; color: inherit; text-decoration: none; text-align: left; cursor: pointer; }
 .bubble-board { font-size: 11px; color: var(--color-text-muted); }
 .bubble-title { font-size: 15px; line-height: 1.6; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
 .bubble-bottom { display: flex; justify-content: space-between; font-size: 11px; color: #66826b; margin-top: 4px; }

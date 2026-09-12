@@ -4,6 +4,8 @@ import { describe, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { mockWishList } from '@/mock/wishList'
+import { useAuthStore } from '@/stores/useAuthStore'
+import { useLoginPromptStore } from '@/stores/useLoginPromptStore'
 import { useWishStore } from '@/stores/useWishStore'
 import WishingWell from '../WishingWell.vue'
 import WishingWellFormToast from '../WishingWellFormToast.vue'
@@ -39,9 +41,19 @@ describe('wishingWell', () => {
         { path: '/wishlist', name: 'wishlist', component: { template: '<div />' } },
       ],
     })
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    useAuthStore().user = {
+      id: 'test-user',
+      email: 'test@example.invalid',
+      displayName: 'Test',
+      isActive: true,
+      isAdmin: false,
+      emailVerified: true,
+    }
     const wrapper = mount(WishingWell, {
       global: {
-        plugins: [createPinia(), router],
+        plugins: [pinia, router],
       },
     })
     await nextTick()
@@ -106,6 +118,14 @@ describe('wishingWell', () => {
     const wrapper = await mountWishingWell()
     await wrapper.get('.wishing-well__add-btn').trigger('click')
     expect(wrapper.findComponent(WishingWellFormToast).exists()).toBe(true)
+  })
+
+  it('prompts guests instead of opening the wish form', async () => {
+    const wrapper = await mountWishingWell()
+    useAuthStore().user = null
+    await wrapper.get('.wishing-well__add-btn').trigger('click')
+    expect(useLoginPromptStore().visible).toBe(true)
+    expect(wrapper.findComponent(WishingWellFormToast).exists()).toBe(false)
   })
 
   it('adds a new wish item after voting', async () => {

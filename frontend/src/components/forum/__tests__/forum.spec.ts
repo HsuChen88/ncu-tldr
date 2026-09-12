@@ -1,7 +1,10 @@
 import type { Post } from '@/api/posts'
 import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils'
+import { createPinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPost, getBoards, getPosts } from '@/api/posts'
+import { useAuthStore } from '@/stores/useAuthStore'
+import { useLoginPromptStore } from '@/stores/useLoginPromptStore'
 import PostBubble from '../PostBubble.vue'
 import PostFeed from '../PostFeed.vue'
 import PostForm from '../PostForm.vue'
@@ -10,9 +13,18 @@ const { push } = vi.hoisted(() => ({ push: vi.fn() }))
 vi.mock('vue-router', () => ({ useRouter: () => ({ push }) }))
 vi.mock('@/api/posts', () => ({ getPosts: vi.fn(), getBoards: vi.fn(), createPost: vi.fn() }))
 const posts: Post[] = [1, 2].map(id => ({ id, title: `文章 ${id}`, board: '閒聊', author: '範例文章', content: '<script>unsafe</script>', is_demo: true, created_at: '2026-09-12T00:00:00Z' }))
-const global = { stubs: { RouterLink: RouterLinkStub } }
+const global = { plugins: [createPinia()], stubs: { RouterLink: RouterLinkStub } }
 
 beforeEach(() => {
+  global.plugins[0] = createPinia()
+  useAuthStore(global.plugins[0]).user = {
+    id: 'test-user',
+    email: 'test@example.invalid',
+    displayName: 'Test',
+    isActive: true,
+    isAdmin: false,
+    emailVerified: true,
+  }
   vi.mocked(getPosts).mockResolvedValue(posts)
   vi.mocked(getBoards).mockResolvedValue(['校園生活', '閒聊'])
 })
@@ -22,6 +34,15 @@ afterEach(() => {
 })
 
 describe('forum', () => {
+  it('prompts guests before opening a post from the home bubble', async () => {
+    useAuthStore(global.plugins[0]).user = null
+    const wrapper = mount(PostBubble, { global })
+    await flushPromises()
+    await wrapper.get('.bubble-link').trigger('click')
+    expect(useLoginPromptStore(global.plugins[0]).visible).toBe(true)
+    expect(wrapper.findComponent(RouterLinkStub).exists()).toBe(false)
+    wrapper.unmount()
+  })
   it('rotates after six seconds, pauses on hover/focus and clears its timer', async () => {
     vi.useFakeTimers()
     const wrapper = mount(PostBubble, { global })

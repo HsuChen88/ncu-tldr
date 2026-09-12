@@ -1,6 +1,7 @@
 import type { CourseComment } from '@/types'
 import { mount } from '@vue/test-utils'
-import { describe, expect, it, vi } from 'vitest'
+import { createPinia, setActivePinia } from 'pinia'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import ReviewsPanel from '../ReviewsPanel.vue'
 
 vi.mock('@/api/likes', () => ({
@@ -25,6 +26,7 @@ function mountPanel(visible = true, reviews: CourseComment[] = []) {
 }
 
 describe('reviewsPanel', () => {
+  beforeEach(() => setActivePinia(createPinia()))
   it('does not render when visible is false', () => {
     const wrapper = mountPanel(false)
     expect(document.body.querySelector('.rvp__overlay')).toBeNull()
