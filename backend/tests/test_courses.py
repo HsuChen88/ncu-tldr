@@ -42,11 +42,14 @@ async def test_course_summary_is_visible_only_to_members(
     client: AsyncClient, db: AsyncSession, verification_token: Callable[[], str]
 ) -> None:
     course = Course(
-        external_id=900301,
         class_no="GUEST-001",
+        subject_code="GUEST",
+        section="001",
+        teacher_key="",
         title="Guest Access Course",
         credit=3,
         course_type="REQUIRED",
+        latest_external_id=900301,
     )
     db.add(course)
     await db.commit()

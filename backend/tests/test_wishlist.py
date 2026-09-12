@@ -31,17 +31,17 @@ async def _register_and_verify(client: AsyncClient, verification_token: Callable
 
 
 async def _create_course(db: AsyncSession, *, title: str) -> int:
-    external_id = int(uuid4().int % 1_000_000_000)
+    suffix = int(uuid4().int % 1_000_000_000)
     course = Course(
-        external_id=external_id,
-        class_no=f"CLS-{external_id}",
+        class_no=f"CLS-{suffix}",
+        subject_code="CLS",
+        section=str(suffix),
+        teacher_key="",
         title=title,
         credit=3,
         password_card="NONE",
-        limit_cnt=60,
-        admit_cnt=0,
-        wait_cnt=0,
         course_type="ELECTIVE",
+        latest_external_id=suffix,
         last_semester="1131",
     )
     db.add(course)

@@ -25,12 +25,16 @@ async def _register_and_verify(client: AsyncClient, student_id: str, verificatio
 
 
 async def _create_course(db: AsyncSession, *, title: str, external_id: int, class_no: str) -> int:
+    subject_code, _, section = class_no.rpartition("-")
     course = Course(
-        external_id=external_id,
         class_no=class_no,
+        subject_code=subject_code or class_no,
+        section=section,
+        teacher_key="",
         title=title,
         credit=3,
         course_type="REQUIRED",
+        latest_external_id=external_id,
     )
     db.add(course)
     await db.commit()
