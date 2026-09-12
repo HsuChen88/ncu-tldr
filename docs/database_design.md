@@ -317,6 +317,24 @@ Migration v25 adds four labeled example posts without creating fake user account
 The create API accepts only board, title, and content and derives authorship from
 the authenticated user. Public reading exposes display names, never email addresses.
 
+### `post_comments` and `post_comment_reactions` Tables
+
+Article comments use the same visible behavior as course comments but are stored
+separately. `post_comments.post_id` references `posts.id`; `parent_id` references
+another comment in the same article (checked by the service). Content is trimmed,
+required, and limited to 2,000 characters. `likes` and `dislikes` are non-negative.
+Deleting a comment sets `is_deleted` and `deleted_at`, preserving its position and
+replies while hiding its content, author, and vote counts from the API response.
+
+`post_comment_reactions` has one row per `(user_id, comment_id)` and accepts only
+`1` (like) or `-1` (dislike). Repeating the same reaction removes it; switching
+reactions updates both counts. Lists are ordered by `(created_at, id)` before the
+client applies the same tree and sort controls used for course comments.
+
+Indexes `idx_post_comments_post_created`, `idx_post_comments_parent_id`,
+`idx_post_comments_user_id`, and `idx_post_comment_reactions_comment_id` cover
+listing, threading, ownership, and vote lookup.
+
 ### Cascade Rules
 
 | Relationship | On Delete |
@@ -325,6 +343,10 @@ the authenticated user. Public reading exposes display names, never email addres
 | `users` → `reviews.user_id` | `SET NULL` (review is preserved, author anonymised) |
 | `users` → `comments.user_id` | `SET NULL` |
 | `users` → `posts.user_id` | `SET NULL` (article is preserved) |
+| `posts` → `post_comments` | `CASCADE` |
+| `post_comments` → `post_comment_reactions` | `CASCADE` |
+| `users` → `post_comments.user_id` | `SET NULL` (comment is preserved) |
+| `users` → `post_comment_reactions.user_id` | `CASCADE` |
 | `users` → `error_reports.user_id` | `SET NULL` (report is preserved, reporter anonymised) |
 | `users` → `posts.user_id` | `SET NULL` (post is preserved, author anonymised) |
 | `users` → `refresh_tokens`, `email_verification_tokens`, `wishlist` | `CASCADE` |

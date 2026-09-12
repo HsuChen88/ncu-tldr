@@ -11,6 +11,8 @@ from app.models.email_verification_token import EmailVerificationToken
 from app.models.error_report import ErrorReport
 from app.models.metadata import Metadata
 from app.models.post import Post
+from app.models.post_comment import PostComment
+from app.models.post_comment_reaction import PostCommentReaction
 from app.models.refresh_token import RefreshToken
 from app.models.review import Review
 from app.models.review_reaction import ReviewReaction
@@ -32,6 +34,8 @@ __all__ = [
     "Department",
     "Metadata",
     "Post",
+    "PostComment",
+    "PostCommentReaction",
     "RefreshToken",
     "Review",
     "ReviewReaction",
