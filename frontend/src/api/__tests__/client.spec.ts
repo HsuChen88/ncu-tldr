@@ -3,6 +3,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useErrorStore } from '@/stores/useErrorStore'
 import { ApiError, NETWORK_ERROR_STATUS, request } from '../client'
 
+const { routerPushMock } = vi.hoisted(() => ({ routerPushMock: vi.fn() }))
+
+vi.mock('@/router', () => ({
+  default: { currentRoute: { value: { name: 'home' } }, push: routerPushMock },
+}))
+
 function jsonResponse(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), {
     status,
@@ -54,6 +60,18 @@ describe('api client error routing', () => {
     expect(store.context?.errorId).toBe('err-9')
     expect(store.context?.apiPath).toBe('GET /api/v1/courses')
     expect(store.context?.httpStatus).toBe(500)
+  })
+
+  it('opens the maintenance page without reporting an expected maintenance response', async () => {
+    routerPushMock.mockReset()
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse(503, {
+      detail: '系統維護中，請稍後再試。',
+      code: 'SYSTEM_MAINTENANCE',
+    })))
+
+    await expect(request('/api/v1/courses')).rejects.toMatchObject({ status: 503 })
+    expect(routerPushMock).toHaveBeenCalledWith({ name: 'maintenance' })
+    expect(useErrorStore().visible).toBe(false)
   })
 
   it('leaves 4xx handling to the caller', async () => {

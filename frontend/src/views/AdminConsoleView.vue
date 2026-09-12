@@ -2,6 +2,7 @@
 import type { ErrorReport, ErrorReportSource, ErrorReportStatus } from '@/api/admin'
 import { computed, onMounted, ref, watch } from 'vue'
 import { getErrorReportStats, listErrorReports, updateErrorReport } from '@/api/admin'
+import MaintenancePanel from '@/components/admin/MaintenancePanel.vue'
 
 const PAGE_SIZE = 25
 
@@ -115,6 +116,7 @@ onMounted(load)
 
 <template>
   <div class="admin-console">
+    <MaintenancePanel />
     <header class="admin-console__header">
       <div>
         <h1 class="admin-console__title">

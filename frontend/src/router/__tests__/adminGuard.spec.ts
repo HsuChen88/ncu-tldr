@@ -3,6 +3,13 @@ import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import router from '../index'
 
+const { getMaintenanceStatusMock } = vi.hoisted(() => ({ getMaintenanceStatusMock: vi.fn() }))
+
+vi.mock('@/api/admin', async importOriginal => ({
+  ...await importOriginal<typeof import('@/api/admin')>(),
+  getMaintenanceStatus: getMaintenanceStatusMock,
+}))
+
 vi.mock('@/api/auth', () => ({
   login: vi.fn(),
   register: vi.fn(),
@@ -27,6 +34,7 @@ describe('/admin-console route guard', () => {
     setActivePinia(createPinia())
     vi.clearAllMocks()
     vi.resetModules()
+    getMaintenanceStatusMock.mockResolvedValue({ mode: 'off', active: false, startsAt: null, endsAt: null })
   })
 
   it('sends a guest to the login page', async () => {
@@ -57,5 +65,16 @@ describe('/admin-console route guard', () => {
     await router.isReady()
 
     expect(router.currentRoute.value.name).toBe('admin-console')
+  })
+
+  it('shows maintenance to a guest while the policy is active', async () => {
+    const { getMe } = await import('@/api/auth')
+    vi.mocked(getMe).mockRejectedValue(new Error('not logged in'))
+    getMaintenanceStatusMock.mockResolvedValue({ mode: 'manual', active: true, startsAt: null, endsAt: null })
+
+    await router.push('/')
+    await router.isReady()
+
+    expect(router.currentRoute.value.name).toBe('maintenance')
   })
 })

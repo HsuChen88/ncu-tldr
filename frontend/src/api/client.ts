@@ -55,6 +55,7 @@ interface ErrorBody {
   /** FastAPI 422 回傳的是 `[{ loc, msg, type }]`，其餘錯誤才是字串。 */
   detail?: unknown
   errorId?: string
+  code?: string
 }
 
 async function readErrorBody(response: Response): Promise<ErrorBody> {
@@ -160,6 +161,12 @@ export async function request<T>(path: string, options: RequestOptions = {}, _is
     }
 
     const body = await readErrorBody(response)
+    if (response.status === 503 && body.code === 'SYSTEM_MAINTENANCE') {
+      const { default: router } = await import('@/router')
+      if (router.currentRoute.value.name !== 'maintenance')
+        await router.push({ name: 'maintenance' })
+      throw new ApiError('系統維護中，請稍後再試。', 503)
+    }
     const error = new ApiError(
       describeDetail(body.detail, `Request failed with status ${response.status}`),
       response.status,

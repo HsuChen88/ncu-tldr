@@ -79,6 +79,11 @@ const routes: RouteRecordRaw[] = [
     meta: { requiresAuth: true, requiresAdmin: true },
   },
   {
+    path: '/maintenance',
+    name: 'maintenance',
+    component: () => import('../views/MaintenanceView.vue'),
+  },
+  {
     path: '/:pathMatch(.*)*',
     name: 'not-found',
     component: () => import('../views/NotFoundView.vue'),
@@ -97,10 +102,29 @@ const router = createRouter({
 })
 
 router.beforeEach(async (to) => {
+  const { getMaintenanceStatus } = await import('@/api/admin')
   const { useAuthStore } = await import('@/stores/useAuthStore')
   const auth = useAuthStore()
 
   await auth.hydrateFromStorage()
+
+  // The public status endpoint is always available, including while maintenance is active.
+  // Let administrators reach every route so they can verify and end maintenance.
+  if (to.name !== 'login' && !auth.isAdmin) {
+    try {
+      const maintenance = await getMaintenanceStatus()
+      if (maintenance.active && to.name !== 'maintenance')
+        return { name: 'maintenance' }
+      if (!maintenance.active && to.name === 'maintenance')
+        return { name: 'home' }
+    }
+    catch {
+      // API requests remain protected by the backend even if this status check fails.
+    }
+  }
+
+  if (to.name === 'maintenance' && auth.isAdmin)
+    return { name: 'admin-console' }
 
   if (!to.meta.requiresAuth && !to.meta.requiresAdmin)
     return true
