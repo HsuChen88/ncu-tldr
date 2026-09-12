@@ -5,6 +5,7 @@ import { useRoute } from 'vue-router'
 import { ApiError } from '@/api/client'
 import { getPost } from '@/api/posts'
 import ForumLayout from '@/components/forum/ForumLayout.vue'
+import PostCommentsPanel from '@/components/forum/PostCommentsPanel.vue'
 
 const route = useRoute()
 const post = shallowRef<Post | null>(null)
@@ -60,6 +61,7 @@ watch(() => route.params.id, load, { immediate: true })
         </p>
       </template>
     </article>
+    <PostCommentsPanel v-if="post" :key="post.id" :post-id="post.id" />
   </ForumLayout>
 </template>
 

@@ -2,13 +2,18 @@
 import type { CommentTreeNode, CourseComment } from '@/types'
 import { computed, ref } from 'vue'
 import { reactToComment } from '@/api/likes'
+import { reactToPostComment } from '@/api/postComments'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import { buildCommentTree, flattenDescendants } from '@/types'
 
-const props = defineProps<{
-  courseId: number
+const props = withDefaults(defineProps<{
+  courseId?: number
+  postId?: number
   comments: CourseComment[]
-}>()
+  title?: string
+  placeholder?: string
+  canInteract?: boolean
+}>(), { canInteract: true })
 
 const emit = defineEmits<{
   reply: [{ parentId: number, content: string }]
@@ -73,7 +78,9 @@ async function reactComment(comment: CourseComment, reaction: 'like' | 'dislike'
   localVotes.value = next
 
   try {
-    const result = await reactToComment(props.courseId, comment.id, reaction)
+    const result = props.postId != null
+      ? await reactToPostComment(props.postId, comment.id, reaction)
+      : await reactToComment(props.courseId!, comment.id, reaction)
     const updated = new Map(localVotes.value)
     updated.set(comment.id, { ...result, userReaction: result.userReaction })
     localVotes.value = updated
@@ -190,10 +197,10 @@ function formatDate(isoString: string): string {
 </script>
 
 <template>
-  <section class="comments" aria-label="匿名留言串">
+  <section class="comments" :aria-label="title ?? '匿名留言串'">
     <header class="comments__header">
       <h2 class="comments__title">
-        匿名留言串
+        {{ title ?? '匿名留言串' }}
       </h2>
       <div class="comments__sort">
         <span class="comments__sort-label">排序：</span>
@@ -239,7 +246,7 @@ function formatDate(isoString: string): string {
           <p class="comments__content">
             {{ group.root.comment.content }}
           </p>
-          <div v-if="!group.root.comment.isDeleted" class="comments__actions">
+          <div v-if="!group.root.comment.isDeleted && canInteract" class="comments__actions">
             <button
               type="button"
               class="comments__vote-btn"
@@ -296,6 +303,7 @@ function formatDate(isoString: string): string {
             v-model="replyInput"
             type="text"
             class="comments__input"
+            :maxlength="postId != null ? 2000 : undefined"
             placeholder="回覆此留言..."
             @keydown.enter="submitReply"
             @keydown.esc="cancelReply"
@@ -335,7 +343,7 @@ function formatDate(isoString: string): string {
             <p class="comments__content">
               {{ node.comment.content }}
             </p>
-            <div v-if="!node.comment.isDeleted" class="comments__actions">
+            <div v-if="!node.comment.isDeleted && canInteract" class="comments__actions">
               <button
                 type="button"
                 class="comments__vote-btn"
@@ -384,6 +392,7 @@ function formatDate(isoString: string): string {
               v-model="replyInput"
               type="text"
               class="comments__input"
+              :maxlength="postId != null ? 2000 : undefined"
               placeholder="回覆此留言..."
               @keydown.enter="submitReply"
               @keydown.esc="cancelReply"
@@ -416,12 +425,13 @@ function formatDate(isoString: string): string {
     </p>
 
     <!-- 根留言輸入框 -->
-    <div class="comments__input-row">
+    <div v-if="canInteract" class="comments__input-row">
       <input
         v-model="newComment"
         type="text"
         class="comments__input"
-        placeholder="留下您的修課心得..."
+        :placeholder="placeholder ?? '留下您的修課心得...'"
+        :maxlength="postId != null ? 2000 : undefined"
         @keydown.enter="submitComment"
       >
       <button

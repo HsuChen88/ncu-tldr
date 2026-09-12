@@ -1,7 +1,7 @@
 import type { CourseComment } from '@/types'
 import { request } from './client'
 
-interface RawComment {
+export interface RawComment {
   id: number
   user: string
   title: string
@@ -12,9 +12,10 @@ interface RawComment {
   parentId: number | null
   isDeleted?: boolean
   canDelete?: boolean
+  userReaction?: 'like' | 'dislike' | null
 }
 
-function normalizeComment(raw: RawComment): CourseComment {
+export function normalizeComment(raw: RawComment): CourseComment {
   return {
     id: raw.id,
     user: raw.user,
@@ -26,6 +27,7 @@ function normalizeComment(raw: RawComment): CourseComment {
     parentId: raw.parentId ?? undefined,
     isDeleted: raw.isDeleted ?? false,
     canDelete: raw.canDelete ?? false,
+    userReaction: raw.userReaction ?? null,
   }
 }
 
