@@ -12,6 +12,9 @@ _TEACHER_KEY_SEPARATOR = "|"
 # relation statement shipping the same 2000-row list again.
 _SCOPE_TABLE = "_sync_course_scope"
 
+# How many validation failures the raised message carries; the rest are logged.
+_MAX_REPORTED_ERRORS = 5
+
 logger = logging.getLogger(__name__)
 
 
@@ -177,7 +180,12 @@ def _validate(data: dict[str, Any]) -> None:
     if errors:
         for error in errors:
             logger.error("Sync course validation error: %s", error)
-        raise ValueError(f"{len(errors)} validation error(s) found. Aborting.")
+        # The first few reasons travel in the message so they reach course_sync_runs:
+        # a bare count tells whoever reads the run record nothing about what broke.
+        shown = "; ".join(errors[:_MAX_REPORTED_ERRORS])
+        if len(errors) > _MAX_REPORTED_ERRORS:
+            shown += f"; and {len(errors) - _MAX_REPORTED_ERRORS} more"
+        raise ValueError(f"{len(errors)} validation error(s) found. Aborting. {shown}")
 
 
 def generate_course_sync_sql(raw: dict) -> list[SyncStatement]:
@@ -212,6 +220,14 @@ def generate_course_sync_sql(raw: dict) -> list[SyncStatement]:
     scope_teacher_keys = [teacher_key for _, teacher_key in identities]
 
     # M0: scope
+    statements.append(
+        SyncStatement(
+            "",
+            # Dropped first so a second sync on the same connection, before the previous
+            # transaction committed, starts from a clean scope instead of failing.
+            f"DROP TABLE IF EXISTS {_SCOPE_TABLE}",
+        )
+    )
     statements.append(
         SyncStatement(
             "",
