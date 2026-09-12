@@ -23,6 +23,8 @@ const posts: Post[] = [1, 2].map(id => ({ id, title: `文章 ${id}`, board: '閒
 const global = { plugins: [createPinia()], stubs: { RouterLink: RouterLinkStub } }
 
 beforeEach(() => {
+  // PostBubble 每次動畫前都問一次 prefers-reduced-motion，jsdom 沒有這個 API。
+  vi.stubGlobal('matchMedia', () => ({ matches: false }))
   global.plugins[0] = createPinia()
   useAuthStore(global.plugins[0]).user = {
     id: 'test-user',
