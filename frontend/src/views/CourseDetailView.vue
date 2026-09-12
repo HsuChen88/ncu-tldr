@@ -25,17 +25,31 @@ const course = computed(() => courseStore.selectedCourse)
 const reviews = computed(() => reviewStore.getCourseReviews(courseId.value))
 const comments = computed(() => commentStore.getCourseComments(courseId.value))
 
+/**
+ * 每次載入自己的序號。離開課程頁時 `courseId` 會變成 NaN，
+ * 若中途重讀 `courseId.value` 就會對 `/courses/NaN/reviews` 發請求（422），
+ * 因此 id 只在進入時取一次，並用序號作廢掉被取代的載入。
+ */
+let loadToken = 0
+
 async function loadData() {
-  if (Number.isNaN(courseId.value))
+  const token = ++loadToken
+  const id = courseId.value
+  if (Number.isNaN(id))
     return
   try {
-    await courseStore.fetchCourseById(courseId.value)
-    await reviewStore.fetchReviews(courseId.value)
+    await courseStore.fetchCourseById(id)
+    if (token !== loadToken)
+      return
+    await reviewStore.fetchReviews(id)
+    if (token !== loadToken)
+      return
     if (authStore.isLoggedIn)
-      await commentStore.fetchComments(courseId.value)
+      await commentStore.fetchComments(id)
   }
   catch (err) {
-    errorStore.captureException(err)
+    if (token === loadToken)
+      errorStore.captureException(err)
   }
 }
 

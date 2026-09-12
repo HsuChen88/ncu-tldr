@@ -4,8 +4,10 @@ import { describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { getComments } from '@/api/comments'
 import { getCourseById } from '@/api/courses'
+import { getReviews } from '@/api/reviews'
 import CourseDetail from '@/components/CourseDetail.vue'
 import { useCourseStore } from '@/stores/useCourseStore'
+import { useErrorStore } from '@/stores/useErrorStore'
 import CourseDetailView from '../CourseDetailView.vue'
 import HomeView from '../HomeView.vue'
 
@@ -196,6 +198,34 @@ describe('courseDetailView', () => {
       teacherStyle: 4.5,
     })
     expect(courseStore.selectedCourse?.summary?.reviewCount).toBe(3)
+  })
+
+  // 登出會導回首頁，此時 route.params.id 消失、courseId 變成 NaN。
+  // 載入若在 await 之間重讀 courseId，就會打 /courses/NaN/reviews 拿到 422，
+  // 使用者看到的是「ApiError: [object Object]」錯誤視窗。
+  it('drops an in-flight load instead of refetching with a stale course id', async () => {
+    let resolveCourse: (course: unknown) => void = () => {}
+    vi.mocked(getCourseById).mockImplementationOnce(
+      () => new Promise((resolve) => { resolveCourse = resolve }),
+    )
+    vi.mocked(getReviews).mockClear()
+
+    const router = createRouterMock('/course/1')
+    await router.isReady()
+
+    const pinia = createPinia()
+    const wrapper = mount(CourseDetailView, {
+      global: { plugins: [router, pinia] },
+    })
+    await wrapper.vm.$nextTick()
+
+    await router.push('/')
+    resolveCourse({ id: 1, name: '演算法', teacher: '王大明', tags: [] })
+    await flushPromises()
+
+    expect(vi.mocked(getReviews)).not.toHaveBeenCalled()
+    expect(useErrorStore().visible).toBe(false)
+    wrapper.unmount()
   })
 
   it('handles string course id from route', async () => {
