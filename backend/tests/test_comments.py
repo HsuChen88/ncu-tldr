@@ -1,16 +1,22 @@
+from collections.abc import Callable
+
 import pytest
 from httpx import AsyncClient
 
 
 @pytest.mark.asyncio
-async def test_list_comments_empty(client: AsyncClient) -> None:
+async def test_list_comments_requires_login(client: AsyncClient) -> None:
     resp = await client.get("/api/v1/courses/1/comments")
-    assert resp.status_code == 200
-    assert isinstance(resp.json(), list)
+    assert resp.status_code == 401
 
 
 @pytest.mark.asyncio
-async def test_list_comments_invalid_course_returns_empty(client: AsyncClient) -> None:
+async def test_list_comments_invalid_course_returns_empty_for_member(client: AsyncClient, verification_token: Callable[[], str]) -> None:
+    await client.post(
+        "/api/v1/auth/register",
+        json={"email": "100000301@cc.ncu.edu.tw", "password": "pass123", "displayName": "Comment Tester"},
+    )
+    await client.get("/api/v1/auth/verify-email", params={"token": verification_token()})
     resp = await client.get("/api/v1/courses/99999/comments")
     assert resp.status_code == 200
     assert resp.json() == []

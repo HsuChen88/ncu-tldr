@@ -5,6 +5,8 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.deps import get_db
+from app.deps.auth import get_optional_user
+from app.models.user import User
 from app.schemas.course import CourseOut, CoursePairsResponse
 from app.services.course_service import course_service
 
@@ -32,9 +34,13 @@ async def list_courses(
 
 
 @router.get("/{course_id}", response_model=CourseOut)
-async def get_course(course_id: int, db: AsyncSession = Depends(get_db)):
+async def get_course(
+    course_id: int,
+    db: AsyncSession = Depends(get_db),
+    current_user: User | None = Depends(get_optional_user),
+):
     logger.debug("Get course endpoint course_id=%s", course_id)
-    course = await course_service.get_course(db, course_id)
+    course = await course_service.get_course(db, course_id, include_summary=current_user is not None)
     if course is None:
         logger.warning("Get course endpoint not found course_id=%s", course_id)
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Course not found")
