@@ -165,6 +165,7 @@ onMounted(load)
           type="button"
           class="report-list__item"
           :class="{ 'report-list__item--active': report.id === selectedId }"
+          :title="report.message"
           @click="selectReport(report.id)"
         >
           <span class="report-list__row">
@@ -260,9 +261,7 @@ onMounted(load)
 
 <style scoped>
 .admin-console {
-  max-width: 1200px;
-  margin: 0 auto;
-  padding: 0 var(--spacing-lg);
+  margin-inline: var(--spacing-lg);
 }
 
 .admin-console__header {
@@ -293,6 +292,7 @@ onMounted(load)
 
 .admin-console__filters select,
 .admin-console__refresh {
+  height: 38px;
   padding: 8px 12px;
   border-radius: var(--radius-md);
   border: 1px solid var(--color-background-alt);
@@ -301,9 +301,13 @@ onMounted(load)
   font-size: var(--font-size-sm);
 }
 
+.admin-console__refresh {
+  width: 96px;
+}
+
 .admin-console__body {
   display: grid;
-  grid-template-columns: minmax(280px, 380px) 1fr;
+  grid-template-columns: 360px minmax(0, 1fr);
   gap: var(--spacing-lg);
   align-items: start;
 }
@@ -312,6 +316,8 @@ onMounted(load)
   display: flex;
   flex-direction: column;
   gap: var(--spacing-xs);
+  min-width: 0;
+  width: min(100%, 360px);
 }
 
 .report-list__empty {
@@ -325,6 +331,9 @@ onMounted(load)
   display: flex;
   flex-direction: column;
   gap: 4px;
+  width: 100%;
+  height: 88px;
+  overflow: hidden;
   padding: var(--spacing-sm) var(--spacing-md);
   border-radius: var(--radius-md);
   border: 1px solid var(--color-background-alt);
@@ -365,7 +374,9 @@ onMounted(load)
 .report-list__message {
   font-size: var(--font-size-sm);
   color: var(--color-text-primary);
-  overflow-wrap: anywhere;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .report-list__pager {
@@ -378,7 +389,13 @@ onMounted(load)
   color: var(--color-text-muted);
 }
 
+.report-list__pager button {
+  width: 80px;
+  height: 36px;
+}
+
 .report-detail {
+  min-width: 0;
   padding: var(--spacing-lg);
   border-radius: var(--radius-lg);
   background: var(--color-surface);
@@ -394,7 +411,7 @@ onMounted(load)
 
 .report-detail__meta {
   display: grid;
-  grid-template-columns: 120px 1fr;
+  grid-template-columns: 120px minmax(0, 1fr);
   gap: 6px var(--spacing-md);
   margin: var(--spacing-md) 0;
   font-size: var(--font-size-sm);
@@ -454,14 +471,15 @@ onMounted(load)
 }
 
 .report-detail__actions {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(2, 104px);
   gap: var(--spacing-sm);
   margin-top: var(--spacing-sm);
 }
 
 .report-detail__actions button {
-  padding: 8px 14px;
+  width: 104px;
+  height: 38px;
   border-radius: var(--radius-full);
   border: 1px solid var(--color-background-alt);
   background: var(--color-surface);
@@ -476,7 +494,7 @@ onMounted(load)
 
 @media (max-width: 900px) {
   .admin-console__body {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 </style>
