@@ -1,17 +1,85 @@
 <script setup lang="ts">
 import type { Post } from '@/api/posts'
-import { computed, onMounted, onUnmounted, shallowRef } from 'vue'
+import gsap from 'gsap'
+import { computed, nextTick, onMounted, onUnmounted, shallowRef, useTemplateRef } from 'vue'
 import { getPosts } from '@/api/posts'
 
 const posts = shallowRef<Post[]>([])
 const index = shallowRef(0)
 const hovered = shallowRef(false)
 const focused = shallowRef(false)
-const paused = shallowRef(false)
+const closed = shallowRef(false)
+const visible = shallowRef(true)
+const switching = shallowRef(false)
 const loading = shallowRef(true)
 const error = shallowRef(false)
 const current = computed(() => posts.value[index.value])
+const bubble = useTemplateRef<HTMLElement>('bubble')
+const content = useTemplateRef<HTMLElement>('content')
 let timer: ReturnType<typeof setInterval> | undefined
+let animationContext: gsap.Context | undefined
+let mounted = false
+const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
+
+function rotate() {
+  if (closed.value || switching.value || hovered.value || focused.value || document.hidden || posts.value.length < 2)
+    return
+
+  if (reducedMotion() || !content.value) {
+    index.value = (index.value + 1) % posts.value.length
+    return
+  }
+
+  switching.value = true
+  animationContext?.add(() => {
+    gsap.to(content.value, {
+      autoAlpha: 0,
+      y: -5,
+      duration: 0.2,
+      ease: 'power2.in',
+      onComplete: async () => {
+        if (closed.value || !mounted)
+          return
+        index.value = (index.value + 1) % posts.value.length
+        await nextTick()
+        if (closed.value || !mounted)
+          return
+        animationContext?.add(() => {
+          gsap.fromTo(content.value, { autoAlpha: 0, y: 7 }, {
+            autoAlpha: 1,
+            y: 0,
+            duration: 0.32,
+            ease: 'power2.out',
+            onComplete: () => { switching.value = false },
+          })
+        })
+      },
+    })
+  })
+}
+
+function closeBubble() {
+  if (closed.value)
+    return
+  closed.value = true
+  clearInterval(timer)
+  if (reducedMotion() || !bubble.value) {
+    visible.value = false
+    return
+  }
+  animationContext?.add(() => {
+    gsap.to(bubble.value, {
+      autoAlpha: 0,
+      y: 12,
+      scale: 0.96,
+      transformOrigin: 'left bottom',
+      duration: 0.2,
+      ease: 'power2.in',
+      onComplete: () => { visible.value = false },
+    })
+  })
+}
+
 async function load() {
   loading.value = true
   error.value = false
@@ -23,38 +91,43 @@ async function load() {
   finally { loading.value = false }
 }
 onMounted(() => {
+  mounted = true
+  animationContext = gsap.context(() => {}, bubble.value ?? undefined)
   load()
-  timer = setInterval(() => {
-    if (!hovered.value && !focused.value && !paused.value && !document.hidden && posts.value.length > 1)
-      index.value = (index.value + 1) % posts.value.length
-  }, 6000)
+  timer = setInterval(rotate, 6000)
 })
-onUnmounted(() => clearInterval(timer))
+onUnmounted(() => {
+  mounted = false
+  clearInterval(timer)
+  animationContext?.revert()
+})
 </script>
 
 <template>
-  <aside class="post-bubble" aria-label="發文區文章輪播" @mouseenter="hovered = true" @mouseleave="hovered = false" @focusin="focused = true" @focusout="focused = false">
+  <aside v-if="visible" ref="bubble" class="post-bubble" aria-label="發文區文章輪播" @mouseenter="hovered = true" @mouseleave="hovered = false" @focusin="focused = true" @focusout="focused = false">
     <div class="bubble-top">
-      <span class="bubble-label">聊聊中央 · 發文區</span><button v-if="posts.length > 1" type="button" class="bubble-pause" :aria-label="paused ? '播放文章輪播' : '暫停文章輪播'" @click="paused = !paused">
-        {{ paused ? '播放' : '暫停' }}
+      <span class="bubble-label">聊聊中央 · 發文區</span><button type="button" class="bubble-close" aria-label="關閉發文區文章泡泡" @click="closeBubble">
+        <svg aria-hidden="true" viewBox="0 0 20 20" width="16" height="16"><path d="M4 4l12 12M16 4L4 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /></svg>
       </button>
     </div>
-    <RouterLink v-if="current" :to="{ name: 'post-detail', params: { id: current.id } }" class="bubble-link">
-      <span class="bubble-board">{{ current.board }}{{ current.is_demo ? ' · 範例' : '' }}</span>
-      <strong class="bubble-title">{{ current.title }}</strong>
-      <span class="bubble-bottom">來看看大家在聊什麼 → <span>{{ index + 1 }} / {{ posts.length }}</span></span>
-    </RouterLink>
-    <p v-else-if="loading" class="bubble-state">
-      正在尋找新話題…
-    </p>
-    <p v-else-if="error" class="bubble-state">
-      文章暫時無法載入 <button type="button" @click="load">
-        重試
-      </button>
-    </p>
-    <RouterLink v-else :to="{ name: 'posts' }" class="bubble-link">
-      來分享第一篇文章 →
-    </RouterLink>
+    <div ref="content" class="bubble-content">
+      <RouterLink v-if="current" :to="{ name: 'post-detail', params: { id: current.id } }" class="bubble-link">
+        <span class="bubble-board">{{ current.board }}{{ current.is_demo ? ' · 範例' : '' }}</span>
+        <strong class="bubble-title">{{ current.title }}</strong>
+        <span class="bubble-bottom">來看看大家在聊什麼 → <span>{{ index + 1 }} / {{ posts.length }}</span></span>
+      </RouterLink>
+      <p v-else-if="loading" class="bubble-state">
+        正在尋找新話題…
+      </p>
+      <p v-else-if="error" class="bubble-state">
+        文章暫時無法載入 <button type="button" @click="load">
+          重試
+        </button>
+      </p>
+      <RouterLink v-else :to="{ name: 'posts' }" class="bubble-link">
+        來分享第一篇文章 →
+      </RouterLink>
+    </div>
   </aside>
 </template>
 
@@ -63,7 +136,8 @@ onUnmounted(() => clearInterval(timer))
 .post-bubble::after { content: ''; position: absolute; left: 0; bottom: -10px; border-top: 14px solid #dce5da; border-right: 14px solid transparent; }
 .bubble-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
 .bubble-label { font-size: 12px; font-weight: 600; color: #47694f; }
-.bubble-pause { border: 0; background: transparent; color: var(--color-text-secondary); font-size: 11px; cursor: pointer; padding: 5px; }
+.bubble-close { display: grid; place-items: center; border: 0; border-radius: 50%; background: transparent; color: var(--color-text-secondary); cursor: pointer; padding: 6px; }
+.bubble-close:hover, .bubble-close:focus-visible { background: #edf3ed; color: #365b43; }
 .bubble-link { display: flex; flex-direction: column; gap: 8px; color: inherit; text-decoration: none; }
 .bubble-board { font-size: 11px; color: var(--color-text-muted); }
 .bubble-title { font-size: 15px; line-height: 1.6; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
