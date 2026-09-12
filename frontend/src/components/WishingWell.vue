@@ -213,15 +213,15 @@ onMounted(async () => {
   0%,
   100% {
     transform: translateY(0) scale(1);
-    opacity: 0.58;
+    opacity: 0.42;
   }
   35% {
     transform: translateY(-4px) scale(1.08);
-    opacity: 0.8;
+    opacity: 0.62;
   }
   65% {
     transform: translateY(1px) scale(0.95);
-    opacity: 0.68;
+    opacity: 0.52;
   }
 }
 
