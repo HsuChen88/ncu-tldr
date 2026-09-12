@@ -53,6 +53,7 @@ courses
 | A | **課程身分 = `(class_no, teacher_key)`** | 同課號但教師組合不同，視為兩門各自獨立的課程 |
 | B | **課程資料採最新快照覆寫，不保留開課歷史** | 身分不變而課程資訊有異動時，直接 UPDATE 原有那列；`serialNo` 從「鍵」降級為一般欄位 |
 | C | **刪除 `limit_cnt` / `admit_cnt` / `wait_cnt`** | 選課人數快照，全專案只寫不讀 |
+| D | **同步須完整驗證來源、並留下持久的執行記錄** | 參照完整性失敗必須中止而非靜默丟資料；每次同步寫入一筆可查詢的結果 |
 
 決策 A 是本 ADR 的核心，也是最需要留下記錄的取捨——它以「評論池碎片化」為代價，換取「教師換人時評價不混用」的正確性。取捨理由見 §4.1。
 
@@ -121,6 +122,35 @@ course_colleges    (course_id, college_id)           -- 最新快照
 
 **`title` 刻意不納入身分鍵。** 實測 `class_no` → `title` 為函數關係（共同 classNo 的 title 一致率 325/325，課號→課名 3330 筆零衝突），納入後在現有資料上完全冗餘。更關鍵的是排除它才能得到正確行為：課程改名時，title 在鍵內會產生一筆新課程並切斷既有評價，不在鍵內則只是一次 UPDATE。
 
+#### `teacher_key` 與 `course_teachers` 的關係
+
+兩者並存是**刻意的反正規化**，各自解決不同問題：`teacher_key` 是為了讓身分能寫成 `UNIQUE` 約束——集合無法作為約束目標，必須壓成一個純量；`course_teachers` 則是為了讓查詢能以「單一教師」為單位。
+
+**不變量**：`teacher_key` 恆等於該課程 `course_teachers` 所有教師姓名經 trim、去重、字典序排序後以 `|` 串接的結果。兩者必須由同一次同步一併寫入；任何繞過 `sync_courses` 的教師異動都會破壞身分鍵的正確性。
+
+`course_teachers` 無法被 `teacher_key` 取代，因為它有三個現行消費者：
+
+| 消費者 | 位置 | 為何需要關聯表 |
+|---|---|---|
+| 教師姓名搜尋 | `search_service.py:27-33` | 改用字串比對會產生跨分隔符的誤命中 |
+| 教師清單 | `course_repo.get_pairs()` → `useCoursePairsStore.ts:41` | 前端要的是**個別教師**的去重清單；合併字串需在 SQL 中切割還原 |
+| 顯示順序 | `course_service._format_teacher_names()` | 依 `sort_order` 呈現來源順序；`teacher_key` 是字典序，會遺失主授課教師在前的資訊 |
+
+#### 為何用姓名而非 `teacher_id`
+
+`teacher_key` 由教師**姓名**而非 `teachers.id` 組成。首先須澄清：改用 id **無法**修掉 §5 所列的姓名一致性風險——`teachers.name` 才是該表的自然鍵（`ON CONFLICT (name)`），姓名一有差異就是新的一列、新的 id，兩種做法分裂結果完全相同。
+
+在此前提下，採用姓名的理由：
+
+- **內容定址而非位置定址。** 同一份 `all.json` 在任何資料庫重建，姓名版算出的 `teacher_key` 都相同；id 版則取決於 `teachers` 表的插入順序，使 dev / test / prod 的同一門課持有不同的身分鍵，測試 fixture 不再可攜。
+- **`teachers` 表重建不會摧毀身分。** 資料重置或序列重設後 id 會變，id 版的每門課都會分裂並切斷評價；姓名版不受影響。
+- **同步維持單階段。** 現行 `generate_course_sync_sql` 產生純文字 SQL，姓名直接內嵌、關聯靠 `JOIN teachers t ON t.name = ...` 在資料庫端解析，全程不需讀回任何 id。改用 id 則須先寫入 `teachers` 再取回 id 才能計算身分鍵，且該計算結果還要作為 `ON CONFLICT` 的目標。
+- **可讀。** `"李韋宗|姚學麟"` 在 SQL console 中可直接判讀；`"12|47"` 不能。這是決定課程身分的鍵，事故排查時第一個要看的就是它。
+
+長度不構成理由：實測最長 127 字元，遠低於 Postgres B-tree 索引上限。
+
+唯一有利於 id 的場景是日後新增「合併重複教師」的管理功能。該功能目前不存在（`endpoints/` 底下沒有任何路徑引用 `Teacher`），且姓名版也能以一次性維護作業達成：合併 `teachers` 列 → 重算受影響課程的 `teacher_key` → 合併因此撞鍵的課程列。
+
 ### 3.3 同步流程
 
 **課程層——upsert：**
@@ -179,6 +209,54 @@ ai_summary_service.py:168   parts.append(f"最近開課學期：{course.last_sem
 同一身分出現不同課名                 0
 跨學期重複出現的身分（教師未變）       187  -- 這些身分會被 UPDATE，不新增列
 ```
+
+### 3.7 來源驗證與執行記錄（決策 D）
+
+#### 3.7.1 參照完整性驗證
+
+`generate_course_sync_sql` 現行的驗證只涵蓋課程本身的必填欄位（`serialNo` / `classNo` / `title` / `credit` / `courseType`，見 `sync_courses.py:106-116`），**不驗證關聯的參照完整性**。這使得下列 SQL 在來源資料有問題時會靜默丟失資料：
+
+```sql
+JOIN departments d ON d.code = v.department_code
+```
+
+某課程的 `departmentIds` 若指向 `data.departments` 中不存在的 id，該關聯列會被 JOIN 默默丟棄——課程照樣寫入，但沒有系所歸屬，且不產生任何錯誤。
+
+因此在既有的 `errors` 清單中增加三項驗證，**任一失敗即中止整批同步**（沿用現行 `raise ValueError` 的行為）：
+
+1. 每個 `courses[].departmentIds` 元素必須存在於 `data.departments`
+2. 每個 `courses[].collegeIds` 元素必須存在於 `data.colleges`
+3. 每個 `departments[].collegeId` 必須存在於 `data.colleges`
+
+課程的 `departmentIds` / `collegeIds` 為空陣列**不視為錯誤**，僅記錄警告——它在語意上是合法的（課程未掛任何系所），設為錯誤會讓未來一筆合法資料中斷整個排程。
+
+兩份快照實測此三項皆為 0 筆違規，且無課程缺系所或缺學院。此驗證是為長期排程而設的防線，非修補現有缺陷。
+
+#### 3.7.2 同步執行記錄
+
+現況下一次同步不留任何持久痕跡：`sync_courses_task` 僅回傳 `{"sql_count": N}` 至 arq result（`keep_result=3600`，一小時後消失），而 `metadata` 表存的是 `all.json` 自帶的 `version` / `updatedAt`，並非本次同步的結果。配合 endpoint 回 `202` 且無狀態查詢端點，**排程同步失敗時無人會察覺**。
+
+新增一張記錄表：
+
+```sql
+course_sync_runs
+  id              PK
+  job_id          TEXT NOT NULL UNIQUE   -- arq job id，供查詢端點對應
+  semester        TEXT                   -- 本次快照的 data.semester
+  source_version  TEXT                   -- all.json meta.version
+  source_updated_at TIMESTAMPTZ          -- all.json meta.updatedAt
+  status          TEXT NOT NULL          -- running / succeeded / failed / rejected
+  affected        JSONB NOT NULL DEFAULT '{}'   -- 各表影響列數
+  error_message   TEXT
+  started_at      TIMESTAMPTZ NOT NULL
+  finished_at     TIMESTAMPTZ
+```
+
+`affected` 以各 statement 的 `rowcount` 逐表累計。`rejected` 用於 §3.4 的過期快照守門——被擋下時同樣留下記錄，否則「什麼都沒發生」與「被正確擋下」無從分辨。
+
+查詢端點 `GET /api/v1/admin/sync/{job_id}`，沿用 `verify_sync_secret_key` 以便 GitHub Action 直接輪詢。job 尚未被 worker 取走時記錄不存在，端點回報 `queued` 而非 404。
+
+排程 action 的預期流程因此變為：POST 取得 `job_id` → 輪詢此端點 → 依 `status` 決定 CI 成敗。
 
 ## 4. 考慮過的替代方案（Alternatives Considered）
 
@@ -241,13 +319,16 @@ ai_summary_service.py:168   parts.append(f"最近開課學期：{course.last_sem
 
 現行正式資料為「一個 `class_no` 一列、帶當前教師組合」，對應新鍵 `(class_no, teacher_key)` 是乾淨的 1:1 映射——**不需要拆列，既有評論、留言、收藏、AI 摘要全部原地保留**。
 
-依 AGENTS.md 的 expand/contract 要求分為三個 migration，維持 `v<N>__<revision>__<slug>.py` 命名：
+依 AGENTS.md 的 expand/contract 要求分為四個 migration，維持 `v<N>__<revision>__<slug>.py` 命名：
 
 1. **expand**：`courses` 新增 `teacher_key` / `subject_code` / `section`，由既有 `course_teachers` 與 `class_no` 回填後設為 NOT NULL；新增 `latest_external_id` 並由 `external_id` 複製。
 2. 建立 `UNIQUE (class_no, teacher_key)`；移除 `UNIQUE(class_no)` 與 `uq_courses_external_id`。
-3. **contract**：移除 `courses.external_id`、`limit_cnt`、`admit_cnt`、`wait_cnt`。
+3. 建立 `course_sync_runs`（§3.7.2）。此表獨立於課程結構，無資料需回填。
+4. **contract**：移除 `courses.external_id`、`limit_cnt`、`admit_cnt`、`wait_cnt`。
 
-第 3 步必須落後於後端程式碼部署，以確保回滾至前一個應用 SHA 時 schema 仍相容。`docs/database_design.md` 與 ORM 模型須與各 migration 同批更新。
+第 4 步必須落後於後端程式碼部署，以確保回滾至前一個應用 SHA 時 schema 仍相容。`docs/database_design.md` 與 ORM 模型須與各 migration 同批更新。
+
+編號起點取決於實作時的基底分支：`origin/main` 目前最新為 v27，而 `feat/admin-ai-summary-trigger` 上已有 v28。
 
 ## 7. 退場路徑（Exit Path）
 
@@ -266,10 +347,21 @@ ai_summary_service.py:168   parts.append(f"最近開課學期：{course.last_sem
 - 驗證 `teacher_key` 對教師順序調換不敏感。
 - 驗證 `course_times` 採整批替換：對上課時段變動的課程，同步後不得殘留舊時段（實測有 166 筆屬此情形）。
 - 驗證同步不刪除任何未在新快照出現的課程，且其 `last_semester` 保持不變。
-- 驗證過期快照守門：對已同步 115-1 的資料庫送入 114-2 快照，須整包拒絕且不產生任何寫入。
+- 驗證過期快照守門：對已同步 115-1 的資料庫送入 114-2 快照，須整包拒絕且不產生任何寫入，並留下一筆 `status = 'rejected'` 的執行記錄。
+- 驗證參照完整性（§3.7.1）：對三種 dangling 參照各構造一份異常快照，須在產生 SQL 前中止且不產生任何寫入；空 `departmentIds` 則須通過並僅記錄警告。
+- 驗證執行記錄（§3.7.2）：成功、失敗、拒絕三種路徑各寫入一筆 `course_sync_runs`，`affected` 的各表列數與實際寫入相符。
+- 驗證 `GET /api/v1/admin/sync/{job_id}`：未取走的 job 回報 `queued`；缺少或錯誤的 `x-sync-secret-key` 回 401。
+
+**上線前量測（非自動化測試）**：以完整快照實測一次同步的耗時與鎖定範圍。目前為 9 個 statement、約 440KB SQL 於單一 transaction，加上三張關聯表的刪除後插入後規模再增，而 `arq_job_timeout` 為 300 秒。依 AGENTS.md「Consider existing data and lock duration」，須在正式啟用排程前取得實測值，必要時調整 timeout 或分批提交。
 
 ## 9. 待確認事項
 
 - 前端在搜尋結果中如何呈現同課號的多筆教師變體（並列、或以課號摺疊後展開），尚未設計。
 - 佔位教師名稱（`指導教授` / `教授群` / `各專家`）是否要在 `teacher_key` 計算前做映射豁免，暫緩決定，待實際觀察使用者回饋。
 - 評價頁面如何標示「該學期實際授課者未知」（§5 最後一項），尚未設計。
+
+## 10. 明確不做的事（Non-Goals）
+
+- **不為停開課程加上標記或篩選。** 依 §3.4 同步不刪除課程，隨學期累積，搜尋結果會混入已停開的課，且除 `last_semester` 外無其他訊號可資區分。此行為經評估後接受，不在本 ADR 範圍內處理。
+- **不保留開課歷史**（§4.5）。
+- **不記錄選課人數**（§4.4）。
