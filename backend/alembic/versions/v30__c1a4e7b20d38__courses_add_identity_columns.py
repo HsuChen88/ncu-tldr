@@ -1,7 +1,7 @@
 """courses: add identity columns and syllabus
 
 Revision ID: c1a4e7b20d38
-Revises: b8c41e7d95a2
+Revises: d3f8b219a47c
 Create Date: 2026-09-12
 
 Note:
@@ -27,7 +27,7 @@ from alembic import op
 
 # revision identifiers, used by Alembic.
 revision: str = "c1a4e7b20d38"
-down_revision: Union[str, Sequence[str], None] = "b8c41e7d95a2"
+down_revision: Union[str, Sequence[str], None] = "d3f8b219a47c"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

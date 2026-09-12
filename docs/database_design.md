@@ -55,7 +55,7 @@ erDiagram
     departments {
         INT         id          PK
         VARCHAR20   code        UK  "NOT NULL"
-        VARCHAR100  name        UK  "NOT NULL"
+        VARCHAR100  name            "NOT NULL, not unique"
         INT         college_id  FK  "NOT NULL → colleges.id CASCADE"
     }
 
