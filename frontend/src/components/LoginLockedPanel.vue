@@ -4,16 +4,18 @@ defineProps<{ title: string }>()
 
 <template>
   <section class="locked-panel" :aria-label="title">
-    <h2 class="locked-panel__title">
-      {{ title }}
-    </h2>
-    <div class="locked-panel__body">
-      <span class="locked-panel__icon" aria-hidden="true">🔒</span>
-      <p class="locked-panel__message">
-        登入帳號以查看
-      </p>
-      <div v-if="$slots.actions" class="locked-panel__actions">
-        <slot name="actions" />
+    <div class="locked-panel__preview" inert aria-hidden="true">
+      <slot />
+    </div>
+    <div class="locked-panel__overlay">
+      <div class="locked-panel__notice">
+        <span class="locked-panel__icon" aria-hidden="true">🔒</span>
+        <p class="locked-panel__message">
+          登入帳號以查看
+        </p>
+        <div v-if="$slots.actions" class="locked-panel__actions">
+          <slot name="actions" />
+        </div>
       </div>
     </div>
   </section>
@@ -21,26 +23,37 @@ defineProps<{ title: string }>()
 
 <style scoped>
 .locked-panel {
-  padding: var(--spacing-lg) var(--spacing-xl);
+  position: relative;
+  isolation: isolate;
+}
+
+.locked-panel__preview {
+  opacity: 0.62;
+  filter: blur(2px);
+  pointer-events: none;
+  user-select: none;
+}
+
+.locked-panel__overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--spacing-lg);
   border-radius: var(--radius-xl);
-  background: rgba(255, 255, 255, 0.85);
-  box-shadow: var(--shadow-md);
+  background: rgba(255, 255, 255, 0.24);
 }
 
-.locked-panel__title {
-  color: var(--color-text-primary);
-  font-size: var(--font-size-xl);
-  font-weight: 800;
-  text-align: center;
-}
-
-.locked-panel__body {
-  min-height: 170px;
+.locked-panel__notice {
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
   gap: var(--spacing-sm);
+  padding: var(--spacing-md) var(--spacing-lg);
+  border-radius: var(--radius-lg);
+  background: rgba(255, 255, 255, 0.88);
+  box-shadow: var(--shadow-sm);
   text-align: center;
 }
 

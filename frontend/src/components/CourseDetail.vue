@@ -37,6 +37,28 @@ const showSlotPanel = ref(false)
 const showReviewsPanel = ref(false)
 const hasActiveSlots = computed(() => courseStore.selectedSlots.length > 0)
 
+// 訪客預覽僅用非真實資料保留留言區的排版，不載入或渲染受保護留言。
+const guestPreviewComments: CourseComment[] = [
+  {
+    id: -1,
+    user: '匿名同學',
+    title: '修課心得',
+    content: '課程內容與上課經驗分享，登入後即可查看完整留言。',
+    date: '2024-01-01T12:00:00',
+    likes: 3,
+    dislikes: 0,
+  },
+  {
+    id: -2,
+    user: '匿名同學',
+    title: '課堂討論',
+    content: '關於課程安排與作業的討論，登入後即可查看完整留言。',
+    date: '2024-01-02T12:00:00',
+    likes: 2,
+    dislikes: 0,
+  },
+]
+
 function handleToggleSave() {
   toggleSave(props.course.id)
 }
@@ -138,7 +160,14 @@ function handleSubmitReview(payload: SubmitReviewInput) {
             @delete-comment="handleDeleteComment"
             @submit-comment="handleSubmitComment"
           />
-          <LoginLockedPanel v-else title="匿名留言區" />
+          <LoginLockedPanel v-else title="匿名留言區">
+            <CourseComments
+              title="匿名留言區"
+              :comments="guestPreviewComments"
+              :can-interact="false"
+              locked-preview
+            />
+          </LoginLockedPanel>
         </div>
       </div>
     </main>

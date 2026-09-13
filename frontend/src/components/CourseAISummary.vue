@@ -20,6 +20,14 @@ const emit = defineEmits<{
 
 const showReviewForm = ref(false)
 const loginPrompt = useLoginPromptStore()
+const previewItems = [
+  { emoji: '📊', label: '課程概述' },
+  { emoji: '💬', label: '學生評價' },
+  { emoji: '📕', label: '上課用書' },
+  { emoji: '📚', label: '建議先備知識' },
+  { emoji: '🕐', label: '平均每週額外投入時間' },
+  { emoji: '⚠️', label: '常見雷點或注意事項' },
+]
 
 function openReviewForm() {
   if (props.locked) {
@@ -37,6 +45,35 @@ function handleSubmitReview(payload: SubmitReviewInput) {
 
 <template>
   <LoginLockedPanel v-if="locked" title="AI 統整摘要">
+    <section class="ai-summary ai-summary--preview" aria-label="AI 統整摘要預覽">
+      <header class="ai-summary__header">
+        <h3 class="ai-summary__title">
+          AI 統整摘要
+        </h3>
+        <span class="ai-summary__preview-link">以下統整來自評價 →</span>
+        <span class="ai-summary__preview-action">撰寫評價</span>
+      </header>
+      <div class="ai-summary__body">
+        <div class="ai-summary__text">
+          <div v-for="item in previewItems" :key="item.label" class="ai-summary__item">
+            <span class="ai-summary__emoji">{{ item.emoji }}</span>
+            <div class="ai-summary__preview-item">
+              <strong>{{ item.label }}：</strong>
+              <span class="ai-summary__skeleton" />
+            </div>
+          </div>
+        </div>
+        <div class="ai-summary__chart ai-summary__chart--preview">
+          <div class="ai-summary__preview-chart-title">
+            配分方式
+          </div>
+          <div class="ai-summary__preview-chart-circle" />
+          <div class="ai-summary__preview-chart-lines">
+            <span v-for="index in 3" :key="index" class="ai-summary__skeleton" />
+          </div>
+        </div>
+      </div>
+    </section>
     <template #actions>
       <button class="ai-summary__reviews-btn" type="button" @click="emit('openReviews')">
         查看歷史評價 →
@@ -212,6 +249,69 @@ function handleSubmitReview(payload: SubmitReviewInput) {
   flex-shrink: 0;
   display: flex;
   align-items: flex-start;
+}
+
+.ai-summary__preview-link {
+  display: block;
+  margin-top: 4px;
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+}
+
+.ai-summary__preview-action {
+  display: inline-block;
+  margin-top: var(--spacing-sm);
+  padding: var(--spacing-xs) var(--spacing-md);
+  border-radius: var(--radius-full);
+  background: var(--color-accent-primary);
+  color: white;
+  font-size: var(--font-size-xs);
+}
+
+.ai-summary__preview-item {
+  flex: 1;
+}
+
+.ai-summary__skeleton {
+  display: inline-block;
+  width: min(100%, 240px);
+  height: 0.8em;
+  border-radius: var(--radius-sm);
+  background: var(--color-text-muted);
+  opacity: 0.45;
+}
+
+.ai-summary__chart--preview {
+  width: 160px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--spacing-sm);
+}
+
+.ai-summary__preview-chart-title {
+  font-weight: 700;
+}
+
+.ai-summary__preview-chart-circle {
+  width: 140px;
+  height: 140px;
+  border-radius: 50%;
+  background: conic-gradient(#7fa9b8 0 35%, #a8c5b5 35% 65%, #8ec8c8 65% 100%);
+  -webkit-mask: radial-gradient(circle, transparent 0 47px, black 48px);
+  mask: radial-gradient(circle, transparent 0 47px, black 48px);
+}
+
+.ai-summary__preview-chart-lines {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xs);
+  align-items: center;
+}
+
+.ai-summary__preview-chart-lines .ai-summary__skeleton {
+  width: 95px;
 }
 
 /* Empty state */

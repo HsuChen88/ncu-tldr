@@ -13,7 +13,8 @@ const props = withDefaults(defineProps<{
   title?: string
   placeholder?: string
   canInteract?: boolean
-}>(), { canInteract: true })
+  lockedPreview?: boolean
+}>(), { canInteract: true, lockedPreview: false })
 
 const emit = defineEmits<{
   reply: [{ parentId: number, content: string }]
@@ -208,6 +209,7 @@ function formatDate(isoString: string): string {
           type="button"
           class="comments__sort-btn"
           :class="{ 'comments__sort-btn--active': sortMode === 'popular' }"
+          :disabled="lockedPreview"
           @click="sortMode = 'popular'"
         >
           熱門
@@ -216,6 +218,7 @@ function formatDate(isoString: string): string {
           type="button"
           class="comments__sort-btn"
           :class="{ 'comments__sort-btn--active': sortMode === 'newest' }"
+          :disabled="lockedPreview"
           @click="sortMode = 'newest'"
         >
           最新
@@ -224,6 +227,7 @@ function formatDate(isoString: string): string {
           type="button"
           class="comments__sort-btn"
           :class="{ 'comments__sort-btn--active': sortMode === 'oldest' }"
+          :disabled="lockedPreview"
           @click="sortMode = 'oldest'"
         >
           最舊
@@ -246,12 +250,13 @@ function formatDate(isoString: string): string {
           <p class="comments__content">
             {{ group.root.comment.content }}
           </p>
-          <div v-if="!group.root.comment.isDeleted && canInteract" class="comments__actions">
+          <div v-if="!group.root.comment.isDeleted && (canInteract || lockedPreview)" class="comments__actions">
             <button
               type="button"
               class="comments__vote-btn"
               :class="{ 'comments__vote-btn--active': getVotes(group.root.comment).userReaction === 'like' }"
               aria-label="按讚"
+              :disabled="lockedPreview"
               @click="reactComment(group.root.comment, 'like')"
             >
               👍 <span v-if="getVotes(group.root.comment).likes">{{ getVotes(group.root.comment).likes }}</span>
@@ -261,6 +266,7 @@ function formatDate(isoString: string): string {
               class="comments__vote-btn"
               :class="{ 'comments__vote-btn--active': getVotes(group.root.comment).userReaction === 'dislike' }"
               aria-label="倒讚"
+              :disabled="lockedPreview"
               @click="reactComment(group.root.comment, 'dislike')"
             >
               👎 <span v-if="getVotes(group.root.comment).dislikes">{{ getVotes(group.root.comment).dislikes }}</span>
@@ -269,6 +275,7 @@ function formatDate(isoString: string): string {
               type="button"
               class="comments__reply-btn"
               aria-label="回覆"
+              :disabled="lockedPreview"
               @click="startReply(group.root)"
             >
               回覆
@@ -343,12 +350,13 @@ function formatDate(isoString: string): string {
             <p class="comments__content">
               {{ node.comment.content }}
             </p>
-            <div v-if="!node.comment.isDeleted && canInteract" class="comments__actions">
+            <div v-if="!node.comment.isDeleted && (canInteract || lockedPreview)" class="comments__actions">
               <button
                 type="button"
                 class="comments__vote-btn"
                 :class="{ 'comments__vote-btn--active': getVotes(node.comment).userReaction === 'like' }"
                 aria-label="按讚"
+                :disabled="lockedPreview"
                 @click="reactComment(node.comment, 'like')"
               >
                 👍 <span v-if="getVotes(node.comment).likes">{{ getVotes(node.comment).likes }}</span>
@@ -358,6 +366,7 @@ function formatDate(isoString: string): string {
                 class="comments__vote-btn"
                 :class="{ 'comments__vote-btn--active': getVotes(node.comment).userReaction === 'dislike' }"
                 aria-label="倒讚"
+                :disabled="lockedPreview"
                 @click="reactComment(node.comment, 'dislike')"
               >
                 👎 <span v-if="getVotes(node.comment).dislikes">{{ getVotes(node.comment).dislikes }}</span>
@@ -366,6 +375,7 @@ function formatDate(isoString: string): string {
                 type="button"
                 class="comments__reply-btn"
                 aria-label="回覆"
+                :disabled="lockedPreview"
                 @click="startReply(node)"
               >
                 回覆
@@ -425,11 +435,12 @@ function formatDate(isoString: string): string {
     </p>
 
     <!-- 根留言輸入框 -->
-    <div v-if="canInteract" class="comments__input-row">
+    <div v-if="canInteract || lockedPreview" class="comments__input-row">
       <input
         v-model="newComment"
         type="text"
         class="comments__input"
+        :disabled="lockedPreview"
         :placeholder="placeholder ?? '留下您的修課心得...'"
         :maxlength="postId != null ? 2000 : undefined"
         @keydown.enter="submitComment"
@@ -437,7 +448,7 @@ function formatDate(isoString: string): string {
       <button
         type="button"
         class="comments__submit-btn"
-        :disabled="!newComment.trim()"
+        :disabled="lockedPreview || !newComment.trim()"
         @click="submitComment"
       >
         發布
