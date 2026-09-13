@@ -53,7 +53,9 @@ defineProps<{ title: string }>()
   padding: var(--spacing-md) var(--spacing-lg);
   border-radius: var(--radius-lg);
   background: rgba(255, 255, 255, 0.88);
-  box-shadow: var(--shadow-sm);
+  box-shadow:
+    0 0 0 1px rgba(44, 62, 80, 0.08),
+    0 0 20px 5px rgba(44, 62, 80, 0.2);
   text-align: center;
 }
 
