@@ -10,6 +10,7 @@ describe('course review schema', () => {
       easiness: 0,
       teacherStyle: 0,
       weeklyHours: 5,
+      weeklyHoursTouched: false,
       textbook: '',
       comment: '',
     })
@@ -25,6 +26,7 @@ describe('course review schema', () => {
       easiness: 0,
       teacherStyle: 0,
       weeklyHours: 5,
+      weeklyHoursTouched: false,
       textbook: '自編講義',
       comment: '',
     })
@@ -40,6 +42,7 @@ describe('course review schema', () => {
       easiness: 0,
       teacherStyle: 0,
       weeklyHours: 5,
+      weeklyHoursTouched: false,
       textbook: '',
       comment: '',
     })
@@ -55,7 +58,7 @@ describe('course review schema', () => {
     expect(hasExpectedIssue).toBe(true)
   })
 
-  it('accepts payload with all zeros and no text (no cross-field validation)', () => {
+  it('rejects a review with only a semester', () => {
     const result = courseReviewSchema.safeParse({
       semester: '114-1',
       gain: 0,
@@ -63,11 +66,46 @@ describe('course review schema', () => {
       easiness: 0,
       teacherStyle: 0,
       weeklyHours: 5,
+      weeklyHoursTouched: false,
+      textbook: '',
+      comment: '',
+    })
+
+    expect(result.success).toBe(false)
+    if (!result.success)
+      expect(result.error.issues[0]?.message).toBe('請至少填寫一項評價內容')
+  })
+
+  it('accepts a touched weekly hours slider', () => {
+    const result = courseReviewSchema.safeParse({
+      semester: '114-1',
+      gain: 0,
+      highScore: 0,
+      easiness: 0,
+      teacherStyle: 0,
+      weeklyHours: 5,
+      weeklyHoursTouched: true,
       textbook: '',
       comment: '',
     })
 
     expect(result.success).toBe(true)
+  })
+
+  it('does not count whitespace-only text as review content', () => {
+    const result = courseReviewSchema.safeParse({
+      semester: '114-1',
+      gain: 0,
+      highScore: 0,
+      easiness: 0,
+      teacherStyle: 0,
+      weeklyHours: 5,
+      weeklyHoursTouched: false,
+      textbook: '  ',
+      comment: '\n',
+    })
+
+    expect(result.success).toBe(false)
   })
 
   it('rejects weeklyHours out of range', () => {
@@ -78,6 +116,7 @@ describe('course review schema', () => {
       easiness: 0,
       teacherStyle: 0,
       weeklyHours: 25,
+      weeklyHoursTouched: true,
       textbook: '',
       comment: '',
     })

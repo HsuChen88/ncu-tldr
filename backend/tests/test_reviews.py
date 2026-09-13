@@ -59,6 +59,12 @@ async def test_create_review_authenticated(client: AsyncClient, verification_tok
     # Verify email → cookies are set on the client automatically
     await client.get("/api/v1/auth/verify-email", params={"token": verification_token()})
 
+    empty_resp = await client.post(
+        "/api/v1/courses/99999/reviews",
+        json={"semester": "114-1"},
+    )
+    assert empty_resp.status_code == 422
+
     # httpx AsyncClient auto-sends cookies set by the previous response
     resp = await client.post(
         "/api/v1/courses/99999/reviews",

@@ -1,6 +1,6 @@
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
 class RatingsIn(BaseModel):
@@ -19,6 +19,16 @@ class ReviewCreate(BaseModel):
     weekly_hours: int | None = Field(alias="weeklyHours", default=None)
     textbook: str | None = None
     model_config = ConfigDict(populate_by_name=True)
+
+    @model_validator(mode="after")
+    def require_review_detail(self) -> "ReviewCreate":
+        ratings = self.ratings
+        has_rating = ratings is not None and any(
+            value is not None and value > 0 for value in (ratings.gain, ratings.high_score, ratings.easiness, ratings.teacher_style)
+        )
+        if not (has_rating or self.weekly_hours is not None or (self.textbook or "").strip() or (self.content or "").strip()):
+            raise ValueError("請至少填寫一項評價內容")
+        return self
 
 
 class RatingsOut(BaseModel):

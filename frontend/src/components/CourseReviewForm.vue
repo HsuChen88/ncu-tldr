@@ -38,12 +38,12 @@ const { form, errors, isValid, validateAll } = useFormValidation(
     easiness: 0,
     teacherStyle: 0,
     weeklyHours: 5,
+    weeklyHoursTouched: false,
     textbook: '',
     comment: '',
   },
 )
 
-const weeklyHoursTouched = ref(false)
 const submitted = ref(false)
 
 const semesterOptions = computed(() => {
@@ -61,6 +61,7 @@ const semesterOptions = computed(() => {
 const hasAnyStars = computed(() =>
   form.gain > 0 || form.highScore > 0 || form.easiness > 0 || form.teacherStyle > 0,
 )
+const weeklyHoursTouched = computed(() => form.weeklyHoursTouched)
 
 const submitButtonText = computed(() => {
   if (form.semester === '')
@@ -81,7 +82,7 @@ const weeklyHoursLabel = computed(() => {
 })
 
 function handleSliderInput() {
-  weeklyHoursTouched.value = true
+  form.weeklyHoursTouched = true
 }
 
 function handleSubmit() {
