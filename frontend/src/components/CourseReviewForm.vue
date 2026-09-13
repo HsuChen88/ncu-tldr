@@ -166,7 +166,7 @@ function handleOverlayClick(e: MouseEvent) {
               <form v-else key="form" class="review-toast__form" @submit.prevent="handleSubmit">
                 <fieldset class="review-toast__section" :class="{ 'review-toast__section--filled': form.semester !== '' }">
                   <legend class="review-toast__legend">
-                    修課年份
+                    修課年份（必填）
                     <span v-if="form.semester !== ''" class="review-toast__check">✓</span>
                   </legend>
                   <select v-model="form.semester" class="review-toast__select" aria-label="修課年份" required>
