@@ -4,7 +4,7 @@ import { shallowRef, watch } from 'vue'
 import { getPosts } from '@/api/posts'
 import PostCard from './PostCard.vue'
 
-const props = defineProps<{ board: string }>()
+const props = defineProps<{ board: string, keyword?: string }>()
 const posts = shallowRef<Post[]>([])
 const page = shallowRef(0)
 const loading = shallowRef(false)
@@ -15,7 +15,7 @@ async function load() {
   loading.value = true
   error.value = false
   try {
-    const result = await getPosts(props.board, page.value * 20, 21)
+    const result = await getPosts(props.board, page.value * 20, 21, props.keyword ?? '')
     if (current === version)
       posts.value = result
   }
@@ -28,7 +28,7 @@ async function load() {
       loading.value = false
   }
 }
-watch(() => props.board, () => {
+watch(() => [props.board, props.keyword], () => {
   page.value = 0
   load()
 }, { immediate: true })
@@ -52,7 +52,7 @@ function changePage(delta: number) {
     </RouterLink>
   </header>
   <div class="feed-tab">
-    最新文章
+    {{ keyword ? `「${keyword}」的搜尋結果` : '最新文章' }}
   </div>
   <p v-if="loading" class="feed-state" role="status">
     正在載入文章…
@@ -65,7 +65,7 @@ function changePage(delta: number) {
   <template v-else>
     <PostCard v-for="post in posts.slice(0, 20)" :key="post.id" :post="post" />
     <p v-if="!posts.length" class="feed-state">
-      還沒有文章，來分享第一篇吧。
+      {{ keyword ? '找不到符合的文章，換個關鍵字試試。' : '還沒有文章，來分享第一篇吧。' }}
     </p>
     <nav v-if="page > 0 || posts.length > 20" class="feed-pagination" aria-label="文章分頁">
       <button type="button" :disabled="page === 0" @click="changePage(-1)">

@@ -1,15 +1,19 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { ref, watch } from 'vue'
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   initialQuery?: string
-}>()
+  placeholder?: string
+}>(), { placeholder: '搜尋課程、教師、關鍵字...' })
 
 const emit = defineEmits<{
   search: [query: string]
 }>()
 const searchQuery = ref(props.initialQuery ?? '')
 const isFocused = ref(false)
+
+// The owner of the query (route or store) may reset it, e.g. when switching board.
+watch(() => props.initialQuery, value => searchQuery.value = value ?? '')
 
 function handleSearch() {
   emit('search', searchQuery.value.trim())
@@ -48,7 +52,7 @@ function handleKeydown(e: KeyboardEvent) {
       v-model="searchQuery"
       type="text"
       class="search-bar__input"
-      placeholder="搜尋課程、教師、關鍵字..."
+      :placeholder="props.placeholder"
       @focus="isFocused = true"
       @blur="isFocused = false"
       @keydown="handleKeydown"
@@ -114,7 +118,7 @@ function handleKeydown(e: KeyboardEvent) {
 
 .search-bar--focused {
   border-color: var(--color-accent-primary);
-  box-shadow: var(--shadow-md), 0 0 0 3px rgba(127, 169, 184, 0.15);
+  box-shadow: var(--shadow-md), 0 0 0 3px var(--search-bar-focus-ring, rgba(127, 169, 184, 0.15));
 }
 
 .search-bar__icon {

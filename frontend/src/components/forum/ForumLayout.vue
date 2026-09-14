@@ -16,6 +16,9 @@ onMounted(load)
 </script>
 
 <template>
+  <div v-if="$slots.search" class="forum-search">
+    <slot name="search" />
+  </div>
   <div class="forum-layout">
     <aside class="forum-sidebar">
       <p class="forum-eyebrow">
@@ -47,6 +50,7 @@ onMounted(load)
 </template>
 
 <style scoped>
+.forum-search { display: flex; justify-content: center; max-width: 1240px; margin: 24px auto 0; padding: 0 24px; --color-accent-primary: #47694f; --color-accent-secondary: #365b43; --search-bar-focus-ring: rgba(71, 105, 79, 0.16); }
 .forum-layout { display: grid; grid-template-columns: 200px minmax(0, 720px) minmax(0, 220px); gap: 28px; max-width: 1240px; margin: 16px auto; padding: 0 24px; align-items: start; }
 .forum-sidebar { position: sticky; top: 110px; }
 .forum-eyebrow { font-size: 11px; letter-spacing: 2px; color: var(--color-text-muted); }
@@ -57,5 +61,5 @@ onMounted(load)
 .forum-note { margin-top: 28px; font-size: 12px; line-height: 1.8; color: var(--color-text-muted); }
 .forum-panel { min-width: 0; background: #fff; border: 1px solid #e6e9e3; border-radius: 20px; overflow: hidden; }
 @media (max-width: 1100px) { .forum-layout { grid-template-columns: 180px minmax(0, 1fr); } .forum-reserved { display: none; } }
-@media (max-width: 640px) { .forum-layout { display: block; padding: 0 12px; margin-top: 0; } .forum-sidebar { z-index: 5; top: 68px; background: var(--color-background, #f8f9f6); padding: 8px 0; } .forum-eyebrow, .forum-heading, .forum-note { display: none; } .forum-boards { flex-direction: row; overflow-x: auto; } .forum-board { padding: 10px 12px; } .forum-panel { margin-top: 12px; } }
+@media (max-width: 640px) { .forum-search { margin-top: 12px; padding: 0 12px; } .forum-layout { display: block; padding: 0 12px; margin-top: 0; } .forum-sidebar { z-index: 5; top: 68px; background: var(--color-background, #f8f9f6); padding: 8px 0; } .forum-eyebrow, .forum-heading, .forum-note { display: none; } .forum-boards { flex-direction: row; overflow-x: auto; } .forum-board { padding: 10px 12px; } .forum-panel { margin-top: 12px; } }
 </style>

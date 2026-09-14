@@ -19,7 +19,7 @@ vi.mock('gsap', () => ({
     fromTo: (_target: unknown, _from: unknown, options: { onComplete?: () => void }) => options.onComplete?.(),
   },
 }))
-const posts: Post[] = [1, 2].map(id => ({ id, title: `文章 ${id}`, board: '閒聊', author: '範例文章', content: '<script>unsafe</script>', is_demo: true, created_at: '2026-09-12T00:00:00Z' }))
+const posts: Post[] = [1, 2].map(id => ({ id, title: `文章 ${id}`, board: '瞎聊', author: '範例文章', content: '<script>unsafe</script>', is_demo: true, created_at: '2026-09-12T00:00:00Z' }))
 const global = { plugins: [createPinia()], stubs: { RouterLink: RouterLinkStub } }
 
 beforeEach(() => {
@@ -35,7 +35,7 @@ beforeEach(() => {
     emailVerified: true,
   }
   vi.mocked(getPosts).mockResolvedValue(posts)
-  vi.mocked(getBoards).mockResolvedValue(['校園生活', '閒聊'])
+  vi.mocked(getBoards).mockResolvedValue(['課業討論', '瞎聊'])
 })
 afterEach(() => {
   vi.useRealTimers()
@@ -107,9 +107,21 @@ describe('forum', () => {
     await flushPromises()
     expect(wrapper.find('script').exists()).toBe(false)
     expect(wrapper.text()).toContain('<script>unsafe</script>')
-    await wrapper.setProps({ board: '閒聊' })
+    await wrapper.setProps({ board: '瞎聊' })
     await flushPromises()
-    expect(getPosts).toHaveBeenLastCalledWith('閒聊', 0, 21)
+    expect(getPosts).toHaveBeenLastCalledWith('瞎聊', 0, 21, '')
+    wrapper.unmount()
+  })
+
+  it('searches the feed by keyword and reports an empty result', async () => {
+    const wrapper = mount(PostFeed, { props: { board: '瞎聊', keyword: '' }, global })
+    await flushPromises()
+    vi.mocked(getPosts).mockResolvedValueOnce([])
+    await wrapper.setProps({ keyword: '宵夜' })
+    await flushPromises()
+    expect(getPosts).toHaveBeenLastCalledWith('瞎聊', 0, 21, '宵夜')
+    expect(wrapper.text()).toContain('「宵夜」的搜尋結果')
+    expect(wrapper.text()).toContain('找不到符合的文章')
     wrapper.unmount()
   })
 
@@ -125,7 +137,7 @@ describe('forum', () => {
     expect(wrapper.get('[role="alert"]').text()).toContain('內容已保留')
     await wrapper.get('form').trigger('submit')
     await flushPromises()
-    expect(createPost).toHaveBeenLastCalledWith({ board: '校園生活', title: '我的分享', content: '文章內容' })
+    expect(createPost).toHaveBeenLastCalledWith({ board: '課業討論', title: '我的分享', content: '文章內容' })
     expect(push).toHaveBeenCalledWith({ name: 'post-detail', params: { id: 1 } })
     wrapper.unmount()
   })
