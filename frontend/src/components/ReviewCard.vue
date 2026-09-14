@@ -10,7 +10,9 @@ const props = withDefaults(defineProps<{
   courseId?: number
   showDelete?: boolean
   canReact?: boolean
-}>(), { canReact: true })
+  /** compact 只留標題、日期與操作，供「我的評價」清單排版使用 */
+  variant?: 'card' | 'compact'
+}>(), { canReact: true, variant: 'card' })
 
 const emit = defineEmits<{
   delete: [{ reviewId: number }]
@@ -103,14 +105,14 @@ const formattedDate = computed(() => {
 </script>
 
 <template>
-  <article class="rc">
+  <article class="rc" :class="{ 'rc--compact': variant === 'compact' }">
     <div class="rc__header">
       <h4 class="rc__title">
         {{ review.title }}
       </h4>
       <span class="rc__date">{{ formattedDate }}</span>
     </div>
-    <div v-if="ratingEntries.length" class="rc__ratings">
+    <div v-if="variant === 'card' && ratingEntries.length" class="rc__ratings">
       <div
         v-for="entry in ratingEntries"
         :key="entry.label"
@@ -120,7 +122,7 @@ const formattedDate = computed(() => {
         <span>{{ entry.value }}</span>
       </div>
     </div>
-    <div v-if="extraEntries.length" class="rc__extras">
+    <div v-if="variant === 'card' && extraEntries.length" class="rc__extras">
       <span
         v-for="entry in extraEntries"
         :key="entry.text"
@@ -129,7 +131,7 @@ const formattedDate = computed(() => {
         {{ entry.icon }} {{ entry.text }}
       </span>
     </div>
-    <p v-if="review.content" class="rc__content">
+    <p v-if="variant === 'card' && review.content" class="rc__content">
       {{ review.content }}
     </p>
     <div class="rc__footer">
@@ -154,6 +156,11 @@ const formattedDate = computed(() => {
             👎 <span v-if="localVote.dislikes">{{ localVote.dislikes }}</span>
           </button>
         </template>
+        <!-- 沒有 courseId 就無從送出反應（如「我的評價」），改為唯讀顯示票數 -->
+        <template v-else>
+          <span class="rc__vote-count" aria-label="按讚數">👍 {{ review.likes }}</span>
+          <span class="rc__vote-count" aria-label="倒讚數">👎 {{ review.dislikes }}</span>
+        </template>
       </div>
       <button
         v-if="showDelete"
@@ -174,6 +181,26 @@ const formattedDate = computed(() => {
   padding: var(--spacing-lg);
   box-shadow: var(--shadow-sm);
   border: 1px solid rgba(0, 0, 0, 0.04);
+}
+
+/* 緊湊模式把標題列與操作列收成同一橫列，窄螢幕再自然換行。 */
+.rc--compact {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-sm);
+  padding: var(--spacing-sm) var(--spacing-md);
+}
+
+.rc--compact .rc__header {
+  flex: 1 1 200px;
+  align-items: center;
+  margin-bottom: 0;
+}
+
+.rc--compact .rc__footer {
+  margin-top: 0;
+  flex-shrink: 0;
 }
 
 .rc__header {
@@ -269,6 +296,17 @@ const formattedDate = computed(() => {
   color: var(--color-text-muted);
   background: var(--color-tag-bg);
   transition: all var(--transition-fast);
+}
+
+.rc__vote-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border-radius: var(--radius-full);
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+  background: var(--color-tag-bg);
 }
 
 .rc__vote-btn:hover {
