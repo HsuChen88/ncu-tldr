@@ -18,11 +18,12 @@ async def list_boards():
 @router.get("", response_model=list[PostOut])
 async def list_posts(
     board: Board | None = None,
+    q: str | None = Query(None, max_length=100),
     limit: int = Query(20, ge=1, le=50),
     offset: int = Query(0, ge=0),
     db: AsyncSession = Depends(get_db),
 ):
-    return await post_service.list(db, board, limit, offset)
+    return await post_service.list(db, board, q.strip() if q else None, limit, offset)
 
 
 @router.get("/{post_id}", response_model=PostOut)

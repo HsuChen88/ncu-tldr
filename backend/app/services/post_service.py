@@ -20,8 +20,8 @@ def to_out(post: Post) -> PostOut:
 
 
 class PostService:
-    async def list(self, db: AsyncSession, board: str | None, limit: int, offset: int) -> list[PostOut]:
-        return [to_out(post) for post in await post_repo.list(db, board, limit, offset)]
+    async def list(self, db: AsyncSession, board: str | None, keyword: str | None, limit: int, offset: int) -> list[PostOut]:
+        return [to_out(post) for post in await post_repo.list(db, board, keyword, limit, offset)]
 
     async def get(self, db: AsyncSession, post_id: int) -> PostOut:
         post = await post_repo.get(db, post_id)

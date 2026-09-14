@@ -48,6 +48,12 @@ async def test_post_roundtrip_filter_pagination_and_validation(client, db):
     assert response.json()[0]["id"] == created[2]["id"]
     response = await client.get("/api/v1/posts", params={"board": "瞎聊", "limit": 1, "offset": 1})
     assert response.json()[0]["id"] == created[1]["id"]
+    response = await client.get("/api/v1/posts", params={"q": " 第二段 "})
+    assert {post["id"] for post in response.json()} == {post["id"] for post in created}
+    response = await client.get("/api/v1/posts", params={"board": "瞎聊", "q": "hell"})
+    assert [post["id"] for post in response.json()] == [created[2]["id"], created[1]["id"]]
+    assert (await client.get("/api/v1/posts", params={"q": "%"})).json() == []
+    assert (await client.get("/api/v1/posts", params={"q": "x" * 101})).status_code == 422
     assert (await client.get("/api/v1/posts/2147483647")).status_code == 404
     assert (await client.get("/api/v1/posts", params={"limit": 100})).status_code == 422
     assert (await client.get("/api/v1/posts", params={"board": "unknown"})).status_code == 422
