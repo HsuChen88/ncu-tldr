@@ -1,8 +1,11 @@
 <script setup lang="ts">
 import type { CourseComment } from '@/types'
+import type { ReviewSortBasis } from '@/utils/reviewSort'
+import { computed, ref, watch } from 'vue'
+import { DEFAULT_REVIEW_SORT, sortReviews } from '@/utils/reviewSort'
 import ReviewCard from './ReviewCard.vue'
 
-defineProps<{
+const props = defineProps<{
   visible: boolean
   reviews: CourseComment[]
   courseId: number
@@ -12,6 +15,26 @@ defineProps<{
 const emit = defineEmits<{
   close: []
 }>()
+
+const basisOptions: { value: ReviewSortBasis, label: string }[] = [
+  { value: 'popularity', label: '熱門度' },
+  { value: 'semester', label: '依開課學期' },
+]
+
+const basis = ref<ReviewSortBasis>(DEFAULT_REVIEW_SORT.basis)
+const textFirst = ref(DEFAULT_REVIEW_SORT.textFirst)
+
+const sortedReviews = computed(() =>
+  sortReviews(props.reviews, { basis: basis.value, textFirst: textFirst.value }),
+)
+
+// 面板內容由 v-if 控制，元件本身不會卸載，所以關閉時要自己把排序打回預設。
+watch(() => props.visible, (isVisible) => {
+  if (!isVisible) {
+    basis.value = DEFAULT_REVIEW_SORT.basis
+    textFirst.value = DEFAULT_REVIEW_SORT.textFirst
+  }
+})
 
 function handleKeydown(e: KeyboardEvent) {
   if (e.key === 'Escape')
@@ -62,9 +85,37 @@ function handleKeydown(e: KeyboardEvent) {
             </button>
           </header>
 
+          <div v-if="reviews.length" class="rvp__sort">
+            <div class="rvp__sort-row">
+              <span id="rvp-basis-label" class="rvp__sort-label">排序</span>
+              <div
+                class="rvp__segmented"
+                role="radiogroup"
+                aria-labelledby="rvp-basis-label"
+              >
+                <button
+                  v-for="option in basisOptions"
+                  :key="option.value"
+                  type="button"
+                  role="radio"
+                  class="rvp__segment"
+                  :class="{ 'rvp__segment--active': basis === option.value }"
+                  :aria-checked="basis === option.value"
+                  @click="basis = option.value"
+                >
+                  {{ option.label }}
+                </button>
+              </div>
+            </div>
+            <label class="rvp__toggle">
+              <input v-model="textFirst" type="checkbox" class="rvp__toggle-input">
+              <span>附上文字內容優先</span>
+            </label>
+          </div>
+
           <div v-if="reviews.length" class="rvp__list">
             <ReviewCard
-              v-for="review in reviews"
+              v-for="review in sortedReviews"
               :key="review.id"
               :review="review"
               :course-id="courseId"
@@ -133,6 +184,72 @@ function handleKeydown(e: KeyboardEvent) {
 .rvp__close:hover {
   background: var(--color-tag-bg);
   color: var(--color-text-primary);
+}
+
+.rvp__sort {
+  flex-shrink: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-sm);
+  padding: var(--spacing-sm) var(--spacing-lg);
+  border-bottom: 1px solid rgba(0, 0, 0, 0.06);
+}
+
+.rvp__sort-row {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-sm);
+}
+
+.rvp__sort-label {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+}
+
+.rvp__segmented {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--radius-full);
+  background: var(--color-tag-bg);
+}
+
+.rvp__segment {
+  padding: var(--spacing-xs) var(--spacing-md);
+  border-radius: var(--radius-full);
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+  transition: all var(--transition-fast);
+}
+
+.rvp__segment:hover {
+  color: var(--color-text-primary);
+}
+
+.rvp__segment--active {
+  background: var(--color-background, #fafafa);
+  color: var(--color-text-primary);
+  font-weight: 600;
+  box-shadow: var(--shadow-sm);
+}
+
+.rvp__toggle {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-xs);
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+
+.rvp__toggle:hover {
+  color: var(--color-text-primary);
+}
+
+.rvp__toggle-input {
+  cursor: pointer;
 }
 
 .rvp__list {
