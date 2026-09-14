@@ -63,7 +63,6 @@ describe('useReviewStore', () => {
     const store = useReviewStore()
     const saved = await store.submitReview(1, {
       semester: '114-1',
-      title: '心得',
       content: '內容',
       ratings: { gain: 5, highScore: 4, easiness: 3, teacherStyle: 4 },
       weeklyHours: null,
@@ -81,7 +80,6 @@ describe('useReviewStore', () => {
     await expect(
       store.submitReview(1, {
         semester: '114-1',
-        title: 'T',
         content: 'C',
         ratings: { gain: 0, highScore: 0, easiness: 0, teacherStyle: 0 },
         weeklyHours: null,

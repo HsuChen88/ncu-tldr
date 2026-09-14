@@ -42,6 +42,7 @@ describe('courseReviewForm', () => {
 
     expect(wrapper.get('button[type="submit"]').attributes('disabled')).toBeUndefined()
     await wrapper.get('form').trigger('submit')
+    expect(wrapper.emitted('submit')?.[0]?.[0]).not.toHaveProperty('title')
     expect(wrapper.emitted('submit')?.[0]?.[0]).toMatchObject({
       semester: '114-1',
       ratings: { gain: 1 },

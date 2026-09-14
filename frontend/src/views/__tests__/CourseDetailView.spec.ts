@@ -183,7 +183,6 @@ describe('courseDetailView', () => {
 
     wrapper.findComponent(CourseDetail).vm.$emit('submitReview', {
       semester: '114-1',
-      title: '[114-1] 演算法',
       content: '只評分數',
       ratings: { gain: null, highScore: 2, easiness: null, teacherStyle: null },
       weeklyHours: null,

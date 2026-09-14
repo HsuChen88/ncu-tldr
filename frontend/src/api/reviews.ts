@@ -57,7 +57,6 @@ function normalizeReview(raw: RawReview): CourseComment {
 
 export interface SubmitReviewInput {
   semester: string
-  title: string
   content: string | null
   ratings: ReviewRatings | null
   weeklyHours: number | null
@@ -82,7 +81,6 @@ export async function createReview(
     method: 'POST',
     body: JSON.stringify({
       semester: payload.semester,
-      title: payload.title,
       content: payload.content,
       ratings: payload.ratings,
       weeklyHours: payload.weeklyHours,

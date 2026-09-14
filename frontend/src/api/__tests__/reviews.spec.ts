@@ -84,7 +84,6 @@ describe('reviews api', () => {
 
     await createReview(1, {
       semester: '114-1',
-      title: '[114-1] 資料結構',
       content: '只評了一項',
       ratings: { gain: 5, highScore: null, easiness: null, teacherStyle: null },
       weeklyHours: null,
@@ -92,6 +91,7 @@ describe('reviews api', () => {
     })
 
     const body = JSON.parse(fetchMock.mock.calls[0][1].body)
+    expect(body).not.toHaveProperty('title')
     expect(body.ratings).toEqual({
       gain: 5,
       highScore: null,

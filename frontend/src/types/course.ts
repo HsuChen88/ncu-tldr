@@ -67,7 +67,7 @@ export interface CourseComment {
   /** 所屬課程 ID（我的評價頁需要） */
   courseId?: number
   user: string
-  /** 留言標題 / 一句話摘要 */
+  /** 由修課學期與目前課程名稱組成的顯示標題 */
   title: string
   /** 留言內文 */
   content: string

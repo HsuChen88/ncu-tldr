@@ -5,7 +5,7 @@ import { useFormValidation } from '@/composables/useFormValidation'
 import { courseReviewSchema } from '@/schemas'
 import StarRatingInput from './StarRatingInput.vue'
 
-const props = defineProps<{
+defineProps<{
   courseName: string
 }>()
 
@@ -14,7 +14,6 @@ const emit = defineEmits<{
   submit: [
     payload: {
       semester: string
-      title: string
       content: string | null
       ratings: {
         gain: number | null
@@ -93,7 +92,6 @@ function handleSubmit() {
 
   emit('submit', {
     semester: form.semester,
-    title: `[${form.semester}] ${props.courseName}`,
     content: form.comment?.trim() || null,
     ratings: hasStars
       ? {
