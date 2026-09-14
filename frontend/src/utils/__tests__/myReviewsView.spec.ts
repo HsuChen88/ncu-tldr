@@ -41,10 +41,18 @@ describe('courseOptions', () => {
     ])
   })
 
-  it('falls back to the course id when the name is missing', () => {
-    const options = courseOptions([makeReview({ id: 1, courseId: 7 })])
+  it('recovers the course name from the title when the field is missing', () => {
+    const options = courseOptions([
+      makeReview({ id: 1, courseId: 7, title: '[114-1] 資料結構' }),
+    ])
 
-    expect(options[0].label).toBe('課程 #7')
+    expect(options[0].label).toBe('資料結構')
+  })
+
+  it('never falls back to the course id', () => {
+    const options = courseOptions([makeReview({ id: 1, courseId: 7, title: '' })])
+
+    expect(options[0].label).toBe('未命名課程')
   })
 
   it('skips reviews without a course id because they cannot be filtered', () => {

@@ -42,6 +42,19 @@ export interface FilterOption<T> {
   count: number
 }
 
+/** 評價標題的格式是 `[學期] 課程名`，去掉學期前綴就拿得回課程名。 */
+const TITLE_SEMESTER_PREFIX = /^\[[^\]]*\]\s*/
+
+/**
+ * 課程選單只認課程名稱，不顯示課程編號：使用者記得的是課名。
+ * courseName 是「我的評價」端點的必回欄位，退回標題與佔位字串只是防呆。
+ */
+function courseLabel(review: CourseComment): string {
+  return review.courseName?.trim()
+    || review.title.replace(TITLE_SEMESTER_PREFIX, '').trim()
+    || '未命名課程'
+}
+
 /** 沒有 courseId 的評價無從篩選，從選單中略過。 */
 export function courseOptions(reviews: CourseComment[]): FilterOption<number>[] {
   const byCourse = new Map<number, FilterOption<number>>()
@@ -56,7 +69,7 @@ export function courseOptions(reviews: CourseComment[]): FilterOption<number>[] 
     }
     byCourse.set(review.courseId, {
       value: review.courseId,
-      label: review.courseName ?? `課程 #${review.courseId}`,
+      label: courseLabel(review),
       count: 1,
     })
   }
