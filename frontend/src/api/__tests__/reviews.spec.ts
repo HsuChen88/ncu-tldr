@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createReview, getReviews } from '@/api/reviews'
+import { createReview, getMyReviews, getReviews } from '@/api/reviews'
 
 function jsonResponse(body: unknown) {
   return new Response(JSON.stringify(body), {
@@ -73,6 +73,16 @@ describe('reviews api', () => {
     const [withSemester, withoutSemester] = await getReviews(1)
     expect(withSemester?.semester).toBe('114-1')
     expect(withoutSemester?.semester).toBeNull()
+  })
+
+  it('keeps the course identity of my own reviews so they can be filtered by course', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse([
+      { ...baseRaw, ratings: null, courseId: 7, courseName: '資料結構' },
+    ])))
+
+    const [review] = await getMyReviews()
+    expect(review.courseId).toBe(7)
+    expect(review.courseName).toBe('資料結構')
   })
 
   it('sends unrated fields to the API as null', async () => {

@@ -4,6 +4,7 @@ import { request } from './client'
 interface RawReview {
   id: number
   courseId?: number
+  courseName?: string
   user: string
   title: string
   content: string | null
@@ -39,6 +40,7 @@ function normalizeReview(raw: RawReview): CourseComment {
   return {
     id: raw.id,
     courseId: raw.courseId,
+    courseName: raw.courseName,
     user: raw.user,
     title: raw.title,
     content: raw.content ?? '',
