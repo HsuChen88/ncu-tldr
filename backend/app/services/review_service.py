@@ -14,6 +14,10 @@ from app.schemas.review import CourseCommentOut, MyReviewOut, RatingsOut, Review
 logger = logging.getLogger(__name__)
 
 
+def review_title(semester: str, course_title: str) -> str:
+    return f"[{semester}] {course_title}"
+
+
 def _build_ratings(review: Review) -> RatingsOut | None:
     if not any(v is not None for v in [review.gain, review.high_score, review.easiness, review.teacher_style]):
         return None
@@ -27,6 +31,7 @@ def _build_ratings(review: Review) -> RatingsOut | None:
 
 def _review_to_out(
     review: Review,
+    course_title: str,
     current_user_id: str | None = None,
     user_reaction: str | None = None,
 ) -> CourseCommentOut:
@@ -37,7 +42,7 @@ def _review_to_out(
     return CourseCommentOut(
         id=review.id,
         user=user_name,
-        title=review.title,
+        title=review_title(review.semester, course_title),
         content=review.content,
         date=review.created_at.isoformat(),
         likes=review.likes,
@@ -69,10 +74,10 @@ class ReviewService:
             user_reactions = await review_repo.get_user_reactions(
                 db,
                 user_id=current_user.id,
-                review_ids=[r.id for r in reviews],
+                review_ids=[review.id for review, _ in reviews],
             )
 
-        return [_review_to_out(r, current_user_id, user_reactions.get(r.id)) for r in reviews]
+        return [_review_to_out(review, course_title, current_user_id, user_reactions.get(review.id)) for review, course_title in reviews]
 
     async def create_review(
         self,
@@ -95,7 +100,6 @@ class ReviewService:
             course_id=course_id,
             user_id=user.id,
             semester=data.semester,
-            title=data.title or f"[{data.semester}]",
             content=data.content,
             gain=ratings.gain or None if ratings else None,
             high_score=ratings.high_score or None if ratings else None,
@@ -105,7 +109,7 @@ class ReviewService:
             textbook=data.textbook,
         )
         logger.info("Create review succeeded review_id=%s user_id=%s", review.id, user.id)
-        return _review_to_out(review, str(user.id))
+        return _review_to_out(review, course.title, str(user.id))
 
     async def list_my_reviews(self, db: AsyncSession, user: User) -> list[MyReviewOut]:
         logger.debug("List my reviews service user_id=%s", user.id)
@@ -114,7 +118,7 @@ class ReviewService:
             MyReviewOut(
                 id=review.id,
                 user=review.user.display_name if review.user else "Unknown",
-                title=review.title,
+                title=review_title(review.semester, course_title),
                 content=review.content,
                 date=review.created_at.isoformat(),
                 likes=review.likes,

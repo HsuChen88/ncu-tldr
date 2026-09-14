@@ -1,7 +1,11 @@
+import uuid
 from collections.abc import Callable
 
 import pytest
 from httpx import AsyncClient
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.models.course import Course
 
 
 @pytest.mark.asyncio
@@ -76,3 +80,42 @@ async def test_create_review_authenticated(client: AsyncClient, verification_tok
     )
     # Auth should pass (no 401/403). May get 404/422/500 if course doesn't exist.
     assert resp.status_code not in (401, 403), f"Expected auth to pass, got {resp.status_code}: {resp.text}"
+
+
+@pytest.mark.asyncio
+async def test_review_title_uses_current_course_name_in_all_reads(
+    client: AsyncClient, db: AsyncSession, verification_token: Callable[[], str]
+) -> None:
+    await client.post(
+        "/api/v1/auth/register",
+        json={"email": "100000098@cc.ncu.edu.tw", "password": "pass123", "displayName": "Review Author"},
+    )
+    await client.get("/api/v1/auth/verify-email", params={"token": verification_token()})
+
+    course = Course(
+        class_no=f"REVIEW-{uuid.uuid4()}",
+        subject_code="REVIEW",
+        section="A",
+        teacher_key="",
+        title="原課名",
+        credit=3,
+        course_type="ELECTIVE",
+    )
+    db.add(course)
+    await db.commit()
+
+    created = await client.post(
+        f"/api/v1/courses/{course.id}/reviews",
+        json={"semester": "114-1", "title": "不應儲存", "content": "有幫助"},
+    )
+    assert created.status_code == 201
+    assert created.json()["title"] == "[114-1] 原課名"
+
+    course.title = "新課名"
+    await db.commit()
+
+    listed = await client.get(f"/api/v1/courses/{course.id}/reviews")
+    mine = await client.get("/api/v1/auth/me/reviews")
+    assert listed.json()[0]["title"] == "[114-1] 新課名"
+    assert mine.json()[0]["title"] == "[114-1] 新課名"
+    assert mine.json()[0]["courseName"] == "新課名"

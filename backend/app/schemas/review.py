@@ -13,7 +13,6 @@ class RatingsIn(BaseModel):
 
 class ReviewCreate(BaseModel):
     semester: str
-    title: str = ""
     content: str | None = None
     ratings: RatingsIn | None = None
     weekly_hours: int | None = Field(alias="weeklyHours", default=None)

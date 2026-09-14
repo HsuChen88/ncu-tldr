@@ -14,9 +14,9 @@ INSERT INTO teachers (id, name) VALUES
   (1, '王測試'),
   (2, '李測試');
 
-INSERT INTO courses (id, external_id, class_no, title, credit, course_type, last_semester) VALUES
-  (1, 900001, 'CS101A', '資料結構', 3, 'REQUIRED', '114-1'),
-  (2, 900002, 'CS102B', '演算法特論', 3, 'ELECTIVE', '114-1');
+INSERT INTO courses (id, class_no, subject_code, section, teacher_key, title, credit, course_type, last_semester, latest_external_id) VALUES
+  (1, 'CS101-A', 'CS101', 'A', '王測試', '資料結構', 3, 'REQUIRED', '114-1', 900001),
+  (2, 'CS102-B', 'CS102', 'B', '李測試', '演算法特論', 3, 'ELECTIVE', '114-1', 900002);
 
 INSERT INTO course_times (course_id, day, period) VALUES
   (1, 1, '3'),
@@ -30,12 +30,6 @@ INSERT INTO course_colleges (course_id, college_id) VALUES (1, 1), (2, 1);
 INSERT INTO users (id, email, hashed_password, display_name, is_active, email_verified) VALUES
   ('11111111-1111-4111-8111-111111111111', '100000001@cc.ncu.edu.tw', '$2b$12$ciciciciciciciciciciciciciciciciciciciciciciciciciciic', 'CI User A', true, true),
   ('22222222-2222-4222-8222-222222222222', '100000002@cc.ncu.edu.tw', '$2b$12$ciciciciciciciciciciciciciciciciciciciciciciciciciciic', 'CI User B', true, false);
-
--- 三則評價：全部評分、只評部分項目（其餘為 NULL）、以及軟刪除
-INSERT INTO reviews (id, course_id, user_id, title, content, gain, high_score, easiness, teacher_style, semester, weekly_hours, textbook, is_deleted) VALUES
-  (1, 1, '11111111-1111-4111-8111-111111111111', '[114-1] 資料結構', '全部項目都評了', 5, 4, 3, 4, '114-1', 6, '課本 A', false),
-  (2, 1, '22222222-2222-4222-8222-222222222222', '[114-1] 資料結構', '只評了收穫', 4, NULL, NULL, NULL, '114-1', NULL, NULL, false),
-  (3, 2, '11111111-1111-4111-8111-111111111111', '[114-1] 演算法特論', '已軟刪除', NULL, NULL, NULL, NULL, '114-1', NULL, NULL, true);
 
 INSERT INTO comments (id, course_id, user_id, parent_id, content, is_deleted) VALUES
   (1, 1, '11111111-1111-4111-8111-111111111111', NULL, '根留言', false),

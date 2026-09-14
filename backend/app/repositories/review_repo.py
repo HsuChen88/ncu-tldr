@@ -25,15 +25,16 @@ def _to_str(value: int) -> str:
 
 
 class ReviewRepository:
-    async def list_by_course(self, db: AsyncSession, course_id: int) -> list[Review]:
+    async def list_by_course(self, db: AsyncSession, course_id: int) -> list[tuple[Review, str]]:
         logger.debug("List reviews by course course_id=%s", course_id)
         result = await db.execute(
-            select(Review)
+            select(Review, Course.title)
+            .join(Course, Review.course_id == Course.id)
             .where(Review.course_id == course_id, Review.is_deleted.is_(False))
             .options(selectinload(Review.user))
             .order_by(Review.created_at.desc())
         )
-        return list(result.scalars().all())
+        return [(review, course_title) for review, course_title in result.all()]
 
     async def create(
         self,
@@ -42,7 +43,6 @@ class ReviewRepository:
         course_id: int,
         user_id: uuid.UUID,
         semester: str,
-        title: str = "",
         content: str | None = None,
         gain: int | None = None,
         high_score: int | None = None,
@@ -55,7 +55,6 @@ class ReviewRepository:
             course_id=course_id,
             user_id=user_id,
             semester=semester,
-            title=title,
             content=content,
             gain=gain,
             high_score=high_score,

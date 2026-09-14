@@ -12,6 +12,7 @@ import asyncio
 import os
 import pathlib
 import sys
+import uuid
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
@@ -46,6 +47,77 @@ async def load() -> None:
     async with engine.begin() as conn:
         for statement in _statements(_SEED.read_text(encoding="utf-8")):
             await conn.execute(text(statement))
+        has_title = (
+            await conn.execute(
+                text("SELECT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='reviews' AND column_name='title')")
+            )
+        ).scalar_one()
+        columns = (
+            "id",
+            "course_id",
+            "user_id",
+            "semester",
+            "content",
+            "gain",
+            "high_score",
+            "easiness",
+            "teacher_style",
+            "weekly_hours",
+            "textbook",
+            "is_deleted",
+        )
+        if has_title:
+            columns += ("title",)
+        reviews = [
+            {
+                "id": 1,
+                "course_id": 1,
+                "user_id": uuid.UUID("11111111-1111-4111-8111-111111111111"),
+                "semester": "114-1",
+                "title": "[114-1] 資料結構",
+                "content": "全部項目都評了",
+                "gain": 5,
+                "high_score": 4,
+                "easiness": 3,
+                "teacher_style": 4,
+                "weekly_hours": 6,
+                "textbook": "課本 A",
+                "is_deleted": False,
+            },
+            {
+                "id": 2,
+                "course_id": 1,
+                "user_id": uuid.UUID("22222222-2222-4222-8222-222222222222"),
+                "semester": "114-1",
+                "title": "[114-1] 資料結構",
+                "content": "只評了收穫",
+                "gain": 4,
+                "high_score": None,
+                "easiness": None,
+                "teacher_style": None,
+                "weekly_hours": None,
+                "textbook": None,
+                "is_deleted": False,
+            },
+            {
+                "id": 3,
+                "course_id": 2,
+                "user_id": uuid.UUID("11111111-1111-4111-8111-111111111111"),
+                "semester": "114-1",
+                "title": "[114-1] 演算法特論",
+                "content": "已軟刪除",
+                "gain": None,
+                "high_score": None,
+                "easiness": None,
+                "teacher_style": None,
+                "weekly_hours": None,
+                "textbook": None,
+                "is_deleted": True,
+            },
+        ]
+        column_list = ", ".join(columns)
+        bind_list = ", ".join(f":{column}" for column in columns)
+        await conn.execute(text(f"INSERT INTO reviews ({column_list}) VALUES ({bind_list})"), reviews)
     await engine.dispose()
     print(f"loaded representative data from {_SEED.name}")
 

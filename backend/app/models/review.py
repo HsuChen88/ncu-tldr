@@ -26,7 +26,6 @@ class Review(Base):
     course_id: Mapped[int] = mapped_column(ForeignKey("courses.id", ondelete="CASCADE"), nullable=False)
     user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     semester: Mapped[str] = mapped_column(Text, nullable=False)
-    title: Mapped[str] = mapped_column(Text, nullable=False)
     content: Mapped[str | None] = mapped_column(Text, nullable=True)
     gain: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
     high_score: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
