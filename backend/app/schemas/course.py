@@ -27,6 +27,7 @@ class SummaryOut(BaseModel):
 
 
 class CourseOut(BaseModel):
+    review_count: int = Field(alias="reviewCount", default=0)
     id: int
     name: str
     teacher: str  # Joined teacher names e.g. "张三、李四"

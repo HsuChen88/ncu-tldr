@@ -74,12 +74,14 @@ async def test_course_summary_is_visible_only_to_members(
     member_response = await client.get(f"/api/v1/courses/{course.id}")
     assert member_response.status_code == 200
     assert member_response.json()["summary"]["reviewCount"] == 1
+    assert member_response.json()["reviewCount"] == 1
 
     client.cookies.clear()
     guest_response = await client.get(f"/api/v1/courses/{course.id}")
     assert guest_response.status_code == 200
     assert guest_response.json()["name"] == "Guest Access Course"
     assert guest_response.json()["summary"] is None
+    assert guest_response.json()["reviewCount"] == 1
 
     comments_response = await client.get(f"/api/v1/courses/{course.id}/comments")
     assert comments_response.status_code == 401

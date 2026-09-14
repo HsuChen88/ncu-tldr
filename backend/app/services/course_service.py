@@ -116,6 +116,7 @@ def _to_course_out(
         credits=course.credit,
         type=course.course_type,
         summary=summary,
+        review_count=int(review_count or 0),
     )
 
 
