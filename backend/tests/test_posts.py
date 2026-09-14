@@ -13,12 +13,12 @@ from app.schemas.post import PostCreate
 )
 def test_invalid_post_input(change):
     with pytest.raises(ValidationError):
-        PostCreate(**({"board": "閒聊", "title": "Title", "content": "Content"} | change))
+        PostCreate(**({"board": "瞎聊", "title": "Title", "content": "Content"} | change))
 
 
 @pytest.mark.asyncio
 async def test_create_requires_auth(client):
-    response = await client.post("/api/v1/posts", json={"board": "閒聊", "title": "Title", "content": "Content"})
+    response = await client.post("/api/v1/posts", json={"board": "瞎聊", "title": "Title", "content": "Content"})
     assert response.status_code == 401
 
 
@@ -29,7 +29,7 @@ async def test_post_roundtrip_filter_pagination_and_validation(client, db):
     await db.commit()
     client.cookies.set("access_token", create_access_token(str(user.id)))
     created = []
-    for board in ("校園生活", "閒聊", "閒聊"):
+    for board in ("課業討論", "瞎聊", "瞎聊"):
         response = await client.post(
             "/api/v1/posts", json={"board": board, "title": " Hello ", "content": "<script>alert(1)</script>\n第二段"}
         )
@@ -44,11 +44,11 @@ async def test_post_roundtrip_filter_pagination_and_validation(client, db):
     response = await client.get(f"/api/v1/posts/{created[0]['id']}")
     assert response.status_code == 200
     assert response.json() == created[0]
-    response = await client.get("/api/v1/posts", params={"board": "閒聊", "limit": 1})
+    response = await client.get("/api/v1/posts", params={"board": "瞎聊", "limit": 1})
     assert response.json()[0]["id"] == created[2]["id"]
-    response = await client.get("/api/v1/posts", params={"board": "閒聊", "limit": 1, "offset": 1})
+    response = await client.get("/api/v1/posts", params={"board": "瞎聊", "limit": 1, "offset": 1})
     assert response.json()[0]["id"] == created[1]["id"]
     assert (await client.get("/api/v1/posts/2147483647")).status_code == 404
     assert (await client.get("/api/v1/posts", params={"limit": 100})).status_code == 422
     assert (await client.get("/api/v1/posts", params={"board": "unknown"})).status_code == 422
-    assert (await client.get("/api/v1/posts/boards")).json() == ["校園生活", "選課討論", "課業交流", "閒聊"]
+    assert (await client.get("/api/v1/posts/boards")).json() == ["課業討論", "考古專區", "心情抒發", "瞎聊", "求職", "留學"]

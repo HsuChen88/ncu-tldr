@@ -152,7 +152,7 @@ erDiagram
 
     posts {
         INT         id          PK  "autoincrement"
-        VARCHAR32   board           "NOT NULL: 校園生活 | 選課討論 | 課業交流 | 閒聊"
+        VARCHAR32   board           "NOT NULL: 課業討論 | 考古專區 | 心情抒發 | 瞎聊 | 求職 | 留學"
         VARCHAR120  title           "NOT NULL, 1–120 trimmed"
         TEXT        content         "NOT NULL, 1–10000 trimmed"
         UUID        user_id     FK  "nullable → users.id SET NULL"
@@ -372,13 +372,13 @@ user report raised from that same failure carries it back, so both rows group un
 
 ### `posts` Table
 
-Forum articles are stored in PostgreSQL. The four initial boards are `校園生活`,
-`選課討論`, `課業交流`, and `閒聊`, enforced by `ck_posts_board`.
+Forum articles are stored in PostgreSQL. The six boards are `課業討論`, `考古專區`,
+`心情抒發`, `瞎聊`, `求職`, and `留學`, enforced by `ck_posts_board`.
 
 | Column | Type | Rules |
 |--------|------|-------|
 | `id` | integer | Generated primary key |
-| `board` | varchar(32) | Required; one of the four boards |
+| `board` | varchar(32) | Required; one of the six boards |
 | `title` | varchar(120) | Required; trimmed length 1–120 |
 | `content` | text | Required; trimmed length 1–10,000; rendered as plain text |
 | `user_id` | UUID | Nullable FK to users; `SET NULL` on deletion |

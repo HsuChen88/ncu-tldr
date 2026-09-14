@@ -22,8 +22,8 @@ async def test_post_comments_roundtrip_and_ownership(client, db):
     author = await make_user(db, "Author")
     other = await make_user(db, "Other")
     login(client, author)
-    first_post = (await client.post("/api/v1/posts", json={"board": "閒聊", "title": "First", "content": "Body"})).json()["id"]
-    second_post = (await client.post("/api/v1/posts", json={"board": "閒聊", "title": "Second", "content": "Body"})).json()["id"]
+    first_post = (await client.post("/api/v1/posts", json={"board": "瞎聊", "title": "First", "content": "Body"})).json()["id"]
+    second_post = (await client.post("/api/v1/posts", json={"board": "瞎聊", "title": "Second", "content": "Body"})).json()["id"]
     base = f"/api/v1/posts/{first_post}/comments"
     root_response = await client.post(base, json={"content": "  Root  "})
     assert root_response.status_code == 201

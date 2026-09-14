@@ -3,8 +3,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-Board = Literal["校園生活", "選課討論", "課業交流", "閒聊"]
-BOARDS: tuple[Board, ...] = ("校園生活", "選課討論", "課業交流", "閒聊")
+Board = Literal["課業討論", "考古專區", "心情抒發", "瞎聊", "求職", "留學"]
+BOARDS: tuple[Board, ...] = ("課業討論", "考古專區", "心情抒發", "瞎聊", "求職", "留學")
 
 
 class PostCreate(BaseModel):

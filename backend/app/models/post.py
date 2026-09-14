@@ -21,7 +21,7 @@ class Post(Base):
     user: Mapped[User | None] = relationship(lazy="selectin")
 
     __table_args__ = (
-        CheckConstraint("board IN ('校園生活', '選課討論', '課業交流', '閒聊')", name="ck_posts_board"),
+        CheckConstraint("board IN ('課業討論', '考古專區', '心情抒發', '瞎聊', '求職', '留學')", name="ck_posts_board"),
         CheckConstraint("length(trim(title)) BETWEEN 1 AND 120", name="ck_posts_title"),
         CheckConstraint("length(trim(content)) BETWEEN 1 AND 10000", name="ck_posts_content"),
         Index("idx_posts_created_id", "created_at", "id"),
