@@ -44,8 +44,8 @@ describe('wishlistView', () => {
 
     expect(items).toHaveLength(mockWishList.length)
     expect(items[0].find('.wish-ranking__number').text()).toBe('1')
-    expect(items[0].text()).toContain('演算法')
-    expect(items[0].text()).toContain('5 人許願')
+    expect(items[0].find('.wish-ranking__title').text()).toBe('演算法')
+    expect(items[0].find('.wish-ranking__votes').text()).toBe('5')
   })
 
   it('navigates to course detail when a ranking item is selected', async () => {
