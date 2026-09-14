@@ -64,6 +64,17 @@ describe('reviews api', () => {
     expect(review.ratings).toBeUndefined()
   })
 
+  it('keeps the semester so the panel can sort by it', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse([
+      { ...baseRaw, ratings: null },
+      { ...baseRaw, id: 2, semester: null, ratings: null },
+    ])))
+
+    const [withSemester, withoutSemester] = await getReviews(1)
+    expect(withSemester?.semester).toBe('114-1')
+    expect(withoutSemester?.semester).toBeNull()
+  })
+
   it('sends unrated fields to the API as null', async () => {
     const fetchMock = vi.fn().mockResolvedValue(jsonResponse({
       ...baseRaw,

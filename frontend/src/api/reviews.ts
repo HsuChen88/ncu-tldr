@@ -51,6 +51,7 @@ function normalizeReview(raw: RawReview): CourseComment {
     ratings: normalizeRatings(raw.ratings),
     weeklyHours: raw.weeklyHours,
     textbook: raw.textbook,
+    semester: raw.semester,
   }
 }
 

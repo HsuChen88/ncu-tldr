@@ -90,6 +90,8 @@ export interface CourseComment {
   weeklyHours?: number | null
   /** 上課教科書 */
   textbook?: string | null
+  /** 評價所屬的修課學期，格式 `<民國年>-<1|2>`（e.g. 114-1）；舊資料可能為 null */
+  semester?: string | null
 }
 
 export interface CommentTreeNode {
