@@ -206,7 +206,6 @@ async function executeDelete() {
           :key="review.id"
           :review="review"
           :show-delete="review.canDelete"
-          :variant="view.layout === 'compact' ? 'compact' : 'card'"
           @delete="confirmDelete(review.courseId, $event.reviewId)"
         />
       </div>
@@ -324,10 +323,6 @@ async function executeDelete() {
 .my-reviews__list {
   display: grid;
   gap: var(--spacing-md);
-}
-
-.my-reviews__list--compact {
-  gap: var(--spacing-sm);
 }
 
 @media (min-width: 768px) {

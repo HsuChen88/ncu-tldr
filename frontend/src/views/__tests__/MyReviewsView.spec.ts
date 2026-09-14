@@ -132,19 +132,16 @@ describe('myReviewsView', () => {
       .toEqual(['2026/02/01', '2026/01/01', '2026/03/01'])
   })
 
-  it('switches the layout and renders compact rows without body text', async () => {
+  it('offers the card and two-column layouts and switches between them', async () => {
     const wrapper = await mountView()
+    const segments = wrapper.findAll('.my-reviews__segment')
 
-    const compactButton = wrapper.findAll('.my-reviews__segment')[1]
-    await compactButton.trigger('click')
+    expect(segments.map(s => s.text())).toEqual(['卡片', '雙欄'])
+    expect(wrapper.get('.my-reviews__list').classes()).toContain('my-reviews__list--card')
 
-    expect(wrapper.get('.my-reviews__list').classes()).toContain('my-reviews__list--compact')
-    expect(wrapper.findAll('.rc--compact')).toHaveLength(3)
-    expect(wrapper.find('.rc__content').exists()).toBe(false)
-
-    await wrapper.findAll('.my-reviews__segment')[2].trigger('click')
+    await segments[1].trigger('click')
     expect(wrapper.get('.my-reviews__list').classes()).toContain('my-reviews__list--grid')
-    expect(wrapper.find('.rc__content').exists()).toBe(true)
+    expect(wrapper.findAll('.rc')).toHaveLength(3)
   })
 
   it('restores the stored preference on the next visit', async () => {
@@ -155,7 +152,7 @@ describe('myReviewsView', () => {
 
     const second = await mountView()
     expect(second.findAll('.rc')).toHaveLength(1)
-    expect(second.get('.my-reviews__list').classes()).toContain('my-reviews__list--compact')
+    expect(second.get('.my-reviews__list').classes()).toContain('my-reviews__list--grid')
   })
 
   it('drops a stored course filter that no longer matches any review', async () => {

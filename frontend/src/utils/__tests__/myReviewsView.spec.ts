@@ -157,10 +157,14 @@ describe('parseStoredView', () => {
   })
 
   it('replaces only the invalid fields instead of dropping the whole preference', () => {
-    expect(parseStoredView({ courseId: '7', sort: '按讚', layout: 'compact' })).toEqual({
+    expect(parseStoredView({ courseId: '7', sort: '按讚', layout: 'grid' })).toEqual({
       ...DEFAULT_MY_REVIEWS_VIEW,
-      layout: 'compact',
+      layout: 'grid',
     })
+  })
+
+  it('drops a layout that no longer exists, such as the retired compact one', () => {
+    expect(parseStoredView({ ...DEFAULT_MY_REVIEWS_VIEW, layout: 'compact' }).layout).toBe('card')
   })
 
   it('falls back to the defaults for anything that is not an object', () => {

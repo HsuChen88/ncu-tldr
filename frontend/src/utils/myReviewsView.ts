@@ -8,7 +8,7 @@ export const ALL = 'all' as const
 export const NO_SEMESTER = 'none' as const
 
 export type MyReviewSort = 'date-desc' | 'date-asc' | 'semester-desc' | 'likes-desc'
-export type MyReviewLayout = 'card' | 'compact' | 'grid'
+export type MyReviewLayout = 'card' | 'grid'
 
 export interface MyReviewsViewOptions {
   courseId: number | typeof ALL
@@ -33,7 +33,6 @@ export const MY_REVIEW_SORT_OPTIONS: { value: MyReviewSort, label: string }[] = 
 
 export const MY_REVIEW_LAYOUT_OPTIONS: { value: MyReviewLayout, label: string }[] = [
   { value: 'card', label: '卡片' },
-  { value: 'compact', label: '緊湊' },
   { value: 'grid', label: '雙欄' },
 ]
 
