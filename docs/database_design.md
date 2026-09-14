@@ -114,7 +114,6 @@ erDiagram
         INT         course_id           FK  "NOT NULL → courses.id CASCADE"
         UUID        user_id             FK  "nullable → users.id SET NULL"
         TEXT        semester                "NOT NULL"
-        TEXT        title                   "NOT NULL"
         TEXT        content                 "nullable"
         SMALLINT    gain                    "nullable, 1–5"
         SMALLINT    high_score              "nullable, 1–5"
@@ -260,6 +259,12 @@ erDiagram
 ---
 
 ## Table Notes
+
+### `reviews` display title
+
+`reviews.semester` stores the student's course term. The API derives each review's
+display title as `[semester] courses.title`; it is not stored on the review. A
+course rename therefore updates the displayed name for existing reviews.
 
 ### `system_maintenance` Table
 
