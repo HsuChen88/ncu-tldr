@@ -33,14 +33,15 @@ function hasText(review: CourseComment): boolean {
  * `'114-2'` → `1142`，方便直接以數值比大小。
  * 無學期或格式不符的舊資料回 -1，自然沉到最後，也避免 NaN 汙染比較。
  */
-function semesterKey(review: CourseComment): number {
+export function semesterKey(review: CourseComment): number {
   const match = review.semester?.match(SEMESTER_PATTERN)
   if (!match)
     return -1
   return Number(match[1]) * 10 + Number(match[2])
 }
 
-function timeKey(review: CourseComment): number {
+/** 無法解析的日期回 0，視同最舊，避免 NaN 汙染比較。 */
+export function timeKey(review: CourseComment): number {
   const time = new Date(review.date).getTime()
   return Number.isNaN(time) ? 0 : time
 }
