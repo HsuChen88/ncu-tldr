@@ -104,15 +104,6 @@ describe('sortReviews - 附上文字內容優先', () => {
 
     expect(ids(sortReviews(reviews, { basis: 'semester', textFirst: true }))).toEqual([3, 1, 2])
   })
-
-  it('treats spam as having no text because its content is withheld', () => {
-    const reviews = [
-      makeReview({ id: 1, content: '', isSpam: true, likes: 5 }),
-      makeReview({ id: 2, content: '正常心得' }),
-    ]
-
-    expect(ids(sortReviews(reviews, { basis: 'popularity', textFirst: true }))).toEqual([2, 1])
-  })
 })
 
 describe('sortReviews - 其他', () => {

@@ -24,9 +24,8 @@ function engagement(review: CourseComment): number {
   return review.likes + review.dislikes
 }
 
-/** spam 的 content 後端已回 null，這裡一併視為沒有文字內容。 */
 function hasText(review: CourseComment): boolean {
-  return !review.isSpam && !!review.content?.trim()
+  return !!review.content?.trim()
 }
 
 /**

@@ -1,3 +1,4 @@
+import type { Course } from '@/types'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { describe, expect, it, vi } from 'vitest'
@@ -203,9 +204,9 @@ describe('courseDetailView', () => {
   // 載入若在 await 之間重讀 courseId，就會打 /courses/NaN/reviews 拿到 422，
   // 使用者看到的是「ApiError: [object Object]」錯誤視窗。
   it('drops an in-flight load instead of refetching with a stale course id', async () => {
-    let resolveCourse: (course: unknown) => void = () => {}
+    let resolveCourse: (course: Course | null) => void = () => {}
     vi.mocked(getCourseById).mockImplementationOnce(
-      () => new Promise((resolve) => { resolveCourse = resolve }),
+      () => new Promise<Course | null>((resolve) => { resolveCourse = resolve }),
     )
     vi.mocked(getReviews).mockClear()
 
