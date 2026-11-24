@@ -39,7 +39,7 @@ courses
 
 **`serialNo` 是選課系統每學期重編的流水號，98% 的機率跨學期指向完全不同的課。** 以它為全域唯一鍵時，第二學期的同步會出現兩種結果，兩種都是災難：
 
-1. 新學期的某門課帶著舊學期用過的 `serialNo` 進來 → `ON CONFLICT (external_id)` 命中一筆**毫不相干**的既有課程 → 就地覆寫其 `class_no` / `title`，該列累積的 `reviews`、`comments`、`wishlist`、`ai_summary_jobs` 全部靜默接到錯誤的課程底下。
+1. 新學期的某門課帶著舊學期用過的 `serialNo` 進來 → `ON CONFLICT (external_id)` 命中一筆**毫不相干**的既有課程 → 就地覆寫其 `class_no` / `title`，該列累積的 `reviews`、`comments`、`wishlist` 全部靜默接到錯誤的課程底下。
 2. 覆寫後的 `class_no` 若與另一筆既有列相同，觸發 `UNIQUE(class_no)` → IntegrityError → 整個 transaction rollback → ARQ `retry_jobs=True, max_tries=3` 再撞兩次後失敗。
 
 情況 1 比情況 2 更常見，也更危險——它不會報錯。
@@ -66,7 +66,7 @@ courses
 ### 3.1 資料模型
 
 ```sql
--- 一組「課號 + 教師組合」= 一門課；評論、留言、收藏、AI 摘要都掛在這裡
+-- 一組「課號 + 教師組合」= 一門課；評論、留言、收藏都掛在這裡
 courses
   id                  PK
   class_no            TEXT NOT NULL           -- PE1022-A
@@ -203,12 +203,8 @@ DELETE FROM course_times WHERE course_id IN (<本次快照涵蓋的 course_id>);
 
 此設計為刻意選擇而非妥協：`CourseReviewForm.vue:48-57` 提供 108-1 起算的學期選項（目前共 14 個），而資料庫只會有 `all.json` 涵蓋的學期。任何指向課程資料的外鍵都會讓 13/14 的學期選項無法送出。
 
-該欄位的用途是作為 AI 摘要的輔助脈絡，**此行為現已存在，無須改動**：
-
-```
-ai_summary_service.py:184   lines = [..., f"學期：{review.semester}"]
-ai_summary_service.py:168   parts.append(f"最近開課學期：{course.last_semester}")
-```
+該欄位亦保留每則評價的時間脈絡。未來若設計摘要或其他衍生處理，可同時使用
+`reviews.semester` 與 `courses.last_semester`，但本 ADR 不假設任何 AI runtime 已存在。
 
 ### 3.6 驗證
 
@@ -285,7 +281,7 @@ course_sync_runs
 
 2266 門課中有 2187 門帶 syllabus，其餘 79 門為 `null`。
 
-**攤平為三個 TEXT 欄位，而非單一 JSONB。** 三個鍵是穩定且語意明確的獨立文字欄位，攤平後可直接進入搜尋與 AI 摘要的 prompt，不必在查詢層解 JSON；`ai_summary_jobs` 既有的 JSONB 用於模型輸出那種形狀不固定的資料，與此不同。
+**攤平為三個 TEXT 欄位，而非單一 JSONB。** 三個鍵是穩定且語意明確的獨立文字欄位，攤平後可直接用於搜尋，或作為未來摘要流程的結構化輸入，不必在查詢層解 JSON。
 
 **全部 nullable，且缺漏即留白。** 舊格式（2.0.0）完全沒有這份資料，114-2 的課程同步後三欄皆為空。依 §3.1 的最新快照覆寫原則，快照未提供該欄位時寫入 NULL 而非保留舊值——與其他欄位一致，不為 syllabus 開特例。
 
@@ -342,7 +338,7 @@ course_sync_runs
 
 - 跨學期同步從「靜默資料錯置」變為正確且冪等的操作。
 - 資料庫可反覆接收任意多個學期的快照，歷史課程與其評價永久保留。
-- 課程評價、教師評價、課程資訊三者依 `course_id` 天然分離；`ai_summary_jobs` 掛在 `course_id` 上，AI 摘要自動按教師各出一份，無須額外改動。
+- 課程評價、教師評價、課程資訊三者依 `course_id` 天然分離；未來的衍生資料也可沿用相同邊界。
 - 結構維持單層，沒有新增資料表。
 
 **負面與風險**
@@ -354,7 +350,7 @@ course_sync_runs
 
 ## 6. 遷移路徑（Migration Path）
 
-現行正式資料為「一個 `class_no` 一列、帶當前教師組合」，對應新鍵 `(class_no, teacher_key)` 是乾淨的 1:1 映射——**不需要拆列，既有評論、留言、收藏、AI 摘要全部原地保留**。
+現行正式資料為「一個 `class_no` 一列、帶當前教師組合」，對應新鍵 `(class_no, teacher_key)` 是乾淨的 1:1 映射——**不需要拆列，既有評論、留言、收藏全部原地保留**。
 
 依 AGENTS.md 的 expand/contract 要求分為四個 migration，維持 `v<N>__<revision>__<slug>.py` 命名：
 
@@ -365,11 +361,11 @@ course_sync_runs
 
 第 4 步必須落後於後端程式碼部署，以確保回滾至前一個應用 SHA 時 schema 仍相容。`docs/database_design.md` 與 ORM 模型須與各 migration 同批更新。
 
-編號起點取決於實作時的基底分支：`origin/main` 目前最新為 v27，而 `feat/admin-ai-summary-trigger` 上已有 v28。
+實作時依當時的 migration head 接續編號；重建後的課程身分 migration 為 v30–v34。
 
 ## 7. 退場路徑（Exit Path）
 
-若決策 A 在上線後被判定為錯誤（評論碎片化的實際影響超出預期），退回 §4.1 方案的路徑是：以 `class_no` 分組合併 `courses` 列，將同組的 `reviews` / `comments` / `wishlist` / `ai_summary_jobs` 重新指向組內最早的 `course_id`。
+若決策 A 在上線後被判定為錯誤（評論碎片化的實際影響超出預期），退回 §4.1 方案的路徑是：以 `class_no` 分組合併 `courses` 列，將同組的 `reviews` / `comments` / `wishlist` 重新指向組內最早的 `course_id`。
 
 依決策 B，此操作**必然遺失「哪則評論對應哪位教師」的資訊**——合併後只剩 `reviews.semester` 的自述文字，而它無法對應到教師。§4.5 曾提出以開課外鍵保住此對應，但該方案因 §3.5 的理由不可行。
 
