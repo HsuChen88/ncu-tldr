@@ -167,7 +167,7 @@ class CourseService:
             review_count,
         )
         logger.debug("Get course succeeded course_id=%s", course_id)
-        return _to_course_out(row, include_summary=True)
+        return _to_course_out(row, include_summary=include_summary)
 
     async def get_pairs(self, db: AsyncSession) -> CoursePairsResponse:
         logger.debug("Get course pairs service")
