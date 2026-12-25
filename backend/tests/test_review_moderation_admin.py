@@ -153,6 +153,86 @@ class TestDecision:
         credit = (await db.execute(select(CreditAdjustmentSuggestion).where(CreditAdjustmentSuggestion.review_id == review.id))).first()
         assert credit is None
 
+    @staticmethod
+    async def _suggestion_on(db, world, review, status: str) -> CreditAdjustmentSuggestion:
+        s = CreditAdjustmentSuggestion(
+            user_id=world["author_id"], review_id=review.id, review_version=1, reason_codes=["irrelevant_or_ad"], status=status
+        )
+        db.add(s)
+        await db.commit()
+        return s
+
+    @pytest.mark.asyncio
+    async def test_accept_revokes_confirmed_penalty(self, client, db, admin, world) -> None:
+        review = await _review(db, world, "collapsed")
+        s = await self._suggestion_on(db, world, review, "confirmed")
+        resp = await client.post(
+            f"{BASE}/review-moderation/{review.id}/decision", json={"status": "accepted", "reviewVersion": 1, "note": "ok"}
+        )
+        assert resp.status_code == 200
+        assert resp.json()["revokedSuggestionIds"] == [s.id]
+        assert resp.json()["rejectedSuggestionIds"] == []
+        await db.refresh(s)
+        assert s.status == "revoked"
+        assert s.revoked_by_user_id == admin.id
+        assert s.revoked_at is not None
+        assert s.revoke_reason == "manual_decision:accepted: ok"
+        credit = await client.get(f"{BASE}/users/{world['author_id']}/credit")
+        assert credit.json()["confirmedPenalties"] == 0
+
+    @pytest.mark.asyncio
+    async def test_accept_without_note_uses_bare_reason(self, client, db, admin, world) -> None:
+        review = await _review(db, world, "collapsed")
+        s = await self._suggestion_on(db, world, review, "confirmed")
+        resp = await client.post(f"{BASE}/review-moderation/{review.id}/decision", json={"status": "accepted", "reviewVersion": 1})
+        assert resp.status_code == 200
+        await db.refresh(s)
+        assert s.revoke_reason == "manual_decision:accepted"
+
+    @pytest.mark.asyncio
+    async def test_accept_rejects_suggested_penalty(self, client, db, admin, world) -> None:
+        review = await _review(db, world, "needs_review")
+        s = await self._suggestion_on(db, world, review, "suggested")
+        resp = await client.post(f"{BASE}/review-moderation/{review.id}/decision", json={"status": "accepted", "reviewVersion": 1})
+        assert resp.status_code == 200
+        assert resp.json()["rejectedSuggestionIds"] == [s.id]
+        await db.refresh(s)
+        assert s.status == "rejected"
+        assert s.decided_by_user_id == admin.id
+        assert s.decided_at is not None
+        assert s.decision_note == "manual_decision:accepted"
+
+    @pytest.mark.asyncio
+    async def test_accept_without_suggestions_ok(self, client, db, admin, world) -> None:
+        review = await _review(db, world, "needs_review")
+        resp = await client.post(f"{BASE}/review-moderation/{review.id}/decision", json={"status": "accepted", "reviewVersion": 1})
+        assert resp.status_code == 200
+        assert resp.json()["revokedSuggestionIds"] == []
+        assert resp.json()["rejectedSuggestionIds"] == []
+
+    @pytest.mark.asyncio
+    async def test_collapse_leaves_suggestions_untouched(self, client, db, admin, world) -> None:
+        review = await _review(db, world, "needs_review")
+        s = await self._suggestion_on(db, world, review, "suggested")
+        resp = await client.post(f"{BASE}/review-moderation/{review.id}/decision", json={"status": "collapsed", "reviewVersion": 1})
+        assert resp.status_code == 200
+        assert resp.json()["revokedSuggestionIds"] == []
+        await db.refresh(s)
+        assert s.status == "suggested"
+        assert s.decided_by_user_id is None
+
+    @pytest.mark.asyncio
+    async def test_accept_keeps_already_revoked_suggestion(self, client, db, admin, world) -> None:
+        review = await _review(db, world, "collapsed")
+        s = await self._suggestion_on(db, world, review, "revoked")
+        resp = await client.post(f"{BASE}/review-moderation/{review.id}/decision", json={"status": "accepted", "reviewVersion": 1})
+        assert resp.status_code == 200
+        assert resp.json()["revokedSuggestionIds"] == []
+        await db.refresh(s)
+        assert s.status == "revoked"
+        assert s.revoked_by_user_id is None
+        assert s.revoke_reason is None
+
     @pytest.mark.asyncio
     async def test_version_mismatch_409(self, client, db, admin, world) -> None:
         review = await _review(db, world, "needs_review", version=2)

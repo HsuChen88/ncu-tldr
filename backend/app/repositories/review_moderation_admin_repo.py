@@ -82,6 +82,16 @@ class ReviewModerationAdminRepository:
         )
         return result.scalar_one_or_none()
 
+    async def live_suggestions_for_review_for_update(self, db: AsyncSession, review_id: int) -> list[CreditAdjustmentSuggestion]:
+        """Lock the review's ``suggested``/``confirmed`` suggestions; settled ones are not returned."""
+        result = await db.execute(
+            select(CreditAdjustmentSuggestion)
+            .where(CreditAdjustmentSuggestion.review_id == review_id, CreditAdjustmentSuggestion.status.in_(("suggested", "confirmed")))
+            .order_by(CreditAdjustmentSuggestion.id)
+            .with_for_update()
+        )
+        return list(result.scalars().all())
+
     async def user_exists(self, db: AsyncSession, user_id: uuid.UUID) -> bool:
         return (await db.execute(select(User.id).where(User.id == user_id))).first() is not None
 

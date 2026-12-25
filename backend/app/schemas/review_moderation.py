@@ -40,6 +40,9 @@ class ReviewModerationItem(_AdminModel):
     semester: str
     content: str | None
     latest_job: ModerationJobOut | None = Field(alias="latestJob", default=None)
+    #: Only populated by a manual ``accepted`` decision: penalties withdrawn as a side effect.
+    revoked_suggestion_ids: list[int] = Field(alias="revokedSuggestionIds", default_factory=list)
+    rejected_suggestion_ids: list[int] = Field(alias="rejectedSuggestionIds", default_factory=list)
 
 
 class ReviewModerationPage(BaseModel):

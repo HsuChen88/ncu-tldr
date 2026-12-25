@@ -90,8 +90,47 @@ class ReviewModerationAdminService:
             to_status=new_status,
             note=note,
         )
-        logger.info("Manual moderation decision review_id=%s from=%s to=%s admin_id=%s", review.id, from_status, new_status, admin_id)
-        return _review_item(review, job)
+        revoked_ids: list[int] = []
+        rejected_ids: list[int] = []
+        if new_status == "accepted":
+            revoked_ids, rejected_ids = await self._withdraw_penalties(db, review.id, admin_id=admin_id, now=now, note=note)
+        logger.info(
+            "Manual moderation decision review_id=%s from=%s to=%s admin_id=%s revoked_suggestion_ids=%s rejected_suggestion_ids=%s",
+            review.id,
+            from_status,
+            new_status,
+            admin_id,
+            revoked_ids,
+            rejected_ids,
+        )
+        item = _review_item(review, job)
+        item.revoked_suggestion_ids = revoked_ids
+        item.rejected_suggestion_ids = rejected_ids
+        return item
+
+    async def _withdraw_penalties(
+        self, db: AsyncSession, review_id: int, *, admin_id: uuid.UUID, now: datetime, note: str | None
+    ) -> tuple[list[int], list[int]]:
+        """A manual acceptance overrules the AI, so its pending or confirmed penalties are withdrawn."""
+        reason = "manual_decision:accepted"
+        revoked_ids: list[int] = []
+        rejected_ids: list[int] = []
+        for suggestion in await repo.live_suggestions_for_review_for_update(db, review_id):
+            if suggestion.status == "confirmed":
+                suggestion.status = "revoked"
+                suggestion.revoked_by_user_id = admin_id
+                suggestion.revoked_at = now
+                suggestion.revoke_reason = f"{reason}: {note}" if note else reason
+                revoked_ids.append(suggestion.id)
+            else:
+                suggestion.status = "rejected"
+                suggestion.decided_by_user_id = admin_id
+                suggestion.decided_at = now
+                suggestion.decision_note = reason
+                rejected_ids.append(suggestion.id)
+            suggestion.updated_at = now
+        await db.flush()
+        return revoked_ids, rejected_ids
 
     async def list_suggestions(self, db: AsyncSession, *, suggestion_status: str, limit: int, offset: int):
         return await repo.list_suggestions(db, status=suggestion_status, limit=limit, offset=offset)
