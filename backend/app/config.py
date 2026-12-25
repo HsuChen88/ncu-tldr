@@ -45,6 +45,25 @@ class Settings(BaseSettings):
     arq_job_timeout: int = Field(default=300)
     arq_keep_result: int = Field(default=3600)
 
+    # AI worker / review moderation
+    ai_arq_queue_name: str = Field(default="ai_queue")
+    ai_worker_max_jobs: int = Field(default=1)
+    ai_job_timeout_seconds: int = Field(default=600)
+    review_moderation_max_attempts: int = Field(default=3)
+    # Defer after an edit so rapid edits merge into one review of the latest version.
+    review_moderation_debounce_seconds: int = Field(default=30)
+    review_moderation_retry_base_seconds: int = Field(default=30)
+    review_moderation_retry_max_seconds: int = Field(default=900)
+    # A job running longer than this is recoverable.
+    review_moderation_stale_after_seconds: int = Field(default=900)
+    # A pending job enqueued earlier than this is re-enqueued by recovery.
+    review_moderation_requeue_after_seconds: int = Field(default=300)
+    # Placeholder only: NOT calibrated and NOT an approved product threshold.
+    review_moderation_confidence_threshold: float = Field(default=0.8)
+    jev_provider: str = Field(default="fake")
+    # "uncertain" -> needs_review; "accept" -> accepted
+    jev_fake_mode: str = Field(default="uncertain")
+
 
 @lru_cache(maxsize=1)
 def get_settings() -> Settings:
