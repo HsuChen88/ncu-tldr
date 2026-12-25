@@ -35,7 +35,7 @@ def build_jev_input(review: Review, course: Course, teacher_names: list[str]) ->
     )
     return JevInput(
         review_id=review.id,
-        review_version=getattr(review, "version", 1),
+        review_version=review.version,
         review_semester=review.semester,
         review_text=text,
         course=facts,

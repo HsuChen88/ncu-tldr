@@ -13,7 +13,7 @@ from app.services.jev.types import Answer, JevInput, Judgment, compute_input_has
 
 
 def _inp() -> JevInput:
-    review = Review(id=1, course_id=1, semester="1141", content="  作業很多但學到東西  ")
+    review = Review(id=1, version=1, course_id=1, semester="1141", content="  作業很多但學到東西  ")
     course = Course(id=1, class_no="CS1001", title="資料結構", credit=3, course_type="REQUIRED", last_semester="1141")
     return build_jev_input(review, course, ["王老師"])
 
@@ -53,7 +53,7 @@ def test_reason_max_length() -> None:
 
 
 def test_same_semester_includes_syllabus() -> None:
-    review = Review(id=1, course_id=1, semester="1141", content="好")
+    review = Review(id=1, version=1, course_id=1, semester="1141", content="好")
     course = Course(
         id=1, class_no="A", title="T", credit=3, course_type="REQUIRED", last_semester="1141",
         syllabus_objectives="obj", syllabus_content="cnt", syllabus_grading="grd",
@@ -64,7 +64,7 @@ def test_same_semester_includes_syllabus() -> None:
 
 
 def test_cross_semester_omits_syllabus() -> None:
-    review = Review(id=1, course_id=1, semester="1132", content="好")
+    review = Review(id=1, version=1, course_id=1, semester="1132", content="好")
     course = Course(
         id=1, class_no="A", title="T", credit=3, course_type="REQUIRED", last_semester="1141",
         syllabus_objectives="obj", syllabus_content="cnt", syllabus_grading="grd",
@@ -76,7 +76,7 @@ def test_cross_semester_omits_syllabus() -> None:
 
 @pytest.mark.parametrize("content", [None, "", "  \n\t "])
 def test_blank_text_raises(content: str | None) -> None:
-    review = Review(id=1, course_id=1, semester="1141", content=content)
+    review = Review(id=1, version=1, course_id=1, semester="1141", content=content)
     course = Course(id=1, class_no="A", title="T", credit=3, course_type="REQUIRED")
     with pytest.raises(JevPermanentError) as ei:
         build_jev_input(review, course, [])
