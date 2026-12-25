@@ -67,6 +67,9 @@ def _review_to_out(
 _RATING_FIELDS = ("gain", "high_score", "easiness", "teacher_style")
 
 
+_MODERATED_FIELDS = frozenset({"content", "semester"})
+
+
 class ReviewService:
     async def list_reviews(
         self,
@@ -184,10 +187,16 @@ class ReviewService:
         previous_status = review.moderation_status
         for name, value in changed.items():
             setattr(review, name, value)
-        review.version += 1
         review.updated_at = datetime.now(UTC)
-        await db.flush()
-        job_id = await request_moderation(db, review, previous_status=previous_status)
+        job_id = None
+        # Only the text and semester feed Jev; rating/hours/textbook edits keep the
+        # current version and moderation result instead of paying for a re-review.
+        if _MODERATED_FIELDS & changed.keys():
+            review.version += 1
+            await db.flush()
+            job_id = await request_moderation(db, review, previous_status=previous_status)
+        else:
+            await db.flush()
         reactions = await review_repo.get_user_reactions(db, user_id=user.id, review_ids=[review.id])
         out = _review_to_out(review, course.title, str(user.id), reactions.get(review.id))
         await db.commit()

@@ -197,6 +197,32 @@ class TestUpdate:
         assert (await _review(db, created["id"])).version == 1
 
     @pytest.mark.asyncio
+    async def test_rating_only_edit_keeps_version_and_status(self, client, db, fake_arq, verification_token, course) -> None:
+        await login_new_user(client, verification_token)
+        created = await self._create(client, course, content=TEXT, ratings={"gain": 3})
+        review = await _review(db, created["id"])
+        review.moderation_status = "accepted"
+        review.moderated_version = review.version
+        await db.commit()
+        fake_arq.enqueue_job.reset_mock()
+        resp = await client.patch(f"/api/v1/courses/{course.id}/reviews/{created['id']}", json={"ratings": {"gain": 5}, "weeklyHours": 6})
+        assert resp.status_code == 200
+        review = await _review(db, created["id"])
+        assert (review.gain, review.weekly_hours, review.version, review.moderation_status) == (5, 6, 1, "accepted")
+        assert len(await _jobs(db, created["id"])) == 1
+        assert _ai_enqueues(fake_arq) == []
+
+    @pytest.mark.asyncio
+    async def test_semester_edit_triggers_re_review(self, client, db, fake_arq, verification_token, course) -> None:
+        await login_new_user(client, verification_token)
+        created = await self._create(client, course, content=TEXT)
+        fake_arq.enqueue_job.reset_mock()
+        resp = await client.patch(f"/api/v1/courses/{course.id}/reviews/{created['id']}", json={"semester": "113-2"})
+        assert resp.status_code == 200
+        assert (await _review(db, created["id"])).version == 2
+        assert len(_ai_enqueues(fake_arq)) == 1
+
+    @pytest.mark.asyncio
     async def test_rating_clear_and_omit(self, client, db, verification_token, course) -> None:
         await login_new_user(client, verification_token)
         created = await self._create(client, course, content=TEXT, ratings={"gain": 3, "easiness": 4})
