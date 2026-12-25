@@ -341,7 +341,8 @@ async def test_recovery_requeues_unqueued_pending(sf, world) -> None:
     stats = await recover_moderation_jobs(sf, arq)
 
     assert stats["requeued"] >= 1
-    assert arq.enqueue_job.await_args_list[0].args[:2] == (MODERATION_TASK_NAME, world.job_id)
+    # Other tests may leave committed pending jobs behind, so do not rely on call order.
+    assert any(c.args[:2] == (MODERATION_TASK_NAME, world.job_id) for c in arq.enqueue_job.await_args_list)
     assert (await _job(sf, world.job_id)).enqueued_at is not None
     # Freshly enqueued: a second pass leaves it alone.
     arq2 = AsyncMock()
