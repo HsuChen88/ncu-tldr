@@ -347,6 +347,10 @@ the current disposition. Migration v39 backfilled existing reviews: non-blank `c
 `pending` (no job created), blank or NULL `content` → `not_required` with
 `moderated_version = version`.
 
+Course rating averages and `review_count` cover non-deleted reviews whose `moderation_status`
+is not `collapsed`; collapsed reviews are still listed but do not count. Summary input is
+limited to `accepted` reviews with `moderated_version = version`.
+
 `review_moderation_jobs` is the source of truth for AI moderation runs; Redis only carries the
 job id. One job exists per review version: `idempotency_key` is `review:<review_id>:v<version>`
 and is unique. `status` is `pending | running | succeeded | failed | superseded`; `outcome` is
