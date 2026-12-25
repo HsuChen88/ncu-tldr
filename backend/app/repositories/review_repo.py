@@ -36,6 +36,21 @@ class ReviewRepository:
         )
         return [(review, course_title) for review, course_title in result.all()]
 
+    async def get_owned_for_update(self, db: AsyncSession, *, review_id: int, course_id: int, user_id: uuid.UUID) -> Review | None:
+        """Lock the author's live review so concurrent edits cannot bump the version twice."""
+        result = await db.execute(
+            select(Review)
+            .where(
+                Review.id == review_id,
+                Review.course_id == course_id,
+                Review.user_id == user_id,
+                Review.is_deleted.is_(False),
+            )
+            .options(selectinload(Review.user))
+            .with_for_update(of=Review)
+        )
+        return result.scalar_one_or_none()
+
     async def create(
         self,
         db: AsyncSession,
