@@ -56,6 +56,19 @@ class FakeJevReviewer:
 
 def get_jev_reviewer(settings: Any) -> JevReviewer:
     provider = getattr(settings, "jev_provider", "fake")
+    if provider == "typesafe":
+        from app.services.jev.typesafe import TypeSafeJevReviewer
+
+        api_key = getattr(settings, "typesafe_api_key", None)
+        if not api_key:
+            raise ValueError("TYPESAFE_API_KEY is required when JEV_PROVIDER=typesafe")
+        return TypeSafeJevReviewer(
+            api_key,
+            model=getattr(settings, "jev_model", "jev-1.16.0"),
+            base_url=getattr(settings, "typesafe_base_url", "https://api.typesafe.ai"),
+            timeout_seconds=getattr(settings, "jev_request_timeout_seconds", 60.0),
+            input_cost_per_million_usd=getattr(settings, "jev_input_cost_per_million_usd", 0.042),
+        )
     if provider != "fake":
         raise ValueError(f"unsupported jev provider: {provider}")
     mode = getattr(settings, "jev_fake_mode", "uncertain")

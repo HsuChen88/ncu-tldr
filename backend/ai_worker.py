@@ -21,6 +21,9 @@ async def startup(ctx: dict) -> None:
 
 async def shutdown(ctx: dict) -> None:
     logger.info("AI worker shutting down")
+    aclose = getattr(ctx.get("jev_reviewer"), "aclose", None)
+    if aclose is not None:
+        await aclose()
     await engine.dispose()
 
 

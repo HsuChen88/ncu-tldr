@@ -11,7 +11,7 @@ class JevError(Exception):
 
 
 class JevTransientError(JevError):
-    """Retryable: jev_timeout, jev_rate_limited, jev_provider_5xx."""
+    """Retryable: jev_timeout, jev_network_error, jev_rate_limited, jev_provider_5xx."""
 
     code = "jev_provider_5xx"
 

@@ -63,6 +63,12 @@ class Settings(BaseSettings):
     jev_provider: str = Field(default="fake")
     # "uncertain" -> needs_review; "accept" -> accepted
     jev_fake_mode: str = Field(default="uncertain")
+    # Provider "typesafe" (TypeSafe System One); the key is read from TYPESAFE_API_KEY only.
+    typesafe_api_key: str | None = Field(default=None)
+    typesafe_base_url: str = Field(default="https://api.typesafe.ai")
+    jev_model: str = Field(default="jev-1.16.0")
+    jev_request_timeout_seconds: float = Field(default=60)
+    jev_input_cost_per_million_usd: float = Field(default=0.042)
 
 
 @lru_cache(maxsize=1)
