@@ -82,6 +82,10 @@ def test_q5_confident_no_accepted() -> None:
     assert decide(make(q5=(N, 0.9)), T).outcome is Outcome.ACCEPTED
 
 
+def test_q5_low_confidence_no_does_not_block() -> None:
+    assert decide(make(q5=(N, 0.55)), T).outcome is Outcome.ACCEPTED
+
+
 def test_confidence_at_threshold_is_confident() -> None:
     assert decide(make(q4=(Y, T)), T).outcome is Outcome.COLLAPSED
     assert decide(make(q4=(Y, T - 0.01)), T).outcome is Outcome.NEEDS_REVIEW

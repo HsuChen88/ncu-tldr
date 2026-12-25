@@ -50,9 +50,9 @@ def decide(j: JevJudgments, threshold: float) -> Disposition:
         blockers.append("emotion_only")
     if not is_(j.irrelevant_or_ad, Answer.NO):
         blockers.append("irrelevant_or_ad")
-    # Q5: confident NO or UNKNOWN (any confidence) is fine; anything else blocks.
-    q5 = j.contradicts_same_semester
-    if not (q5.answer == Answer.UNKNOWN or is_(q5, Answer.NO)):
+    # Q5: only a (non-confident) YES blocks. A weak "consistent" is no worse evidence than
+    # "cannot determine", and missing evidence must never count against a review.
+    if j.contradicts_same_semester.answer == Answer.YES:
         blockers.append("contradicts_same_semester")
 
     if blockers:
