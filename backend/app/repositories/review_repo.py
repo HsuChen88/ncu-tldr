@@ -36,6 +36,20 @@ class ReviewRepository:
         )
         return [(review, course_title) for review, course_title in result.all()]
 
+    async def list_summary_eligible(self, db: AsyncSession, course_id: int) -> list[Review]:
+        """Reviews whose current version was accepted by moderation (input set for course summaries)."""
+        result = await db.execute(
+            select(Review)
+            .where(
+                Review.course_id == course_id,
+                Review.is_deleted.is_(False),
+                Review.moderation_status == "accepted",
+                Review.moderated_version == Review.version,
+            )
+            .order_by(Review.created_at.desc())
+        )
+        return list(result.scalars().all())
+
     async def get_owned_for_update(self, db: AsyncSession, *, review_id: int, course_id: int, user_id: uuid.UUID) -> Review | None:
         """Lock the author's live review so concurrent edits cannot bump the version twice."""
         result = await db.execute(
