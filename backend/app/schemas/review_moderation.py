@@ -110,3 +110,102 @@ class UserCreditOut(BaseModel):
 
     confirmed_penalties: int = Field(alias="confirmedPenalties")
     suggested_penalties: int = Field(alias="suggestedPenalties")
+
+
+class ModerationActionOut(_AdminModel):
+    id: int
+    review_version: int = Field(alias="reviewVersion")
+    job_id: int | None = Field(alias="jobId")
+    actor_user_id: UUID | None = Field(alias="actorUserId")
+    actor_display_name: str | None = Field(alias="actorDisplayName")
+    from_status: str = Field(alias="fromStatus")
+    to_status: str = Field(alias="toStatus")
+    note: str | None
+    created_at: datetime = Field(alias="createdAt")
+
+
+class ReviewHistoryOut(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    review: ReviewModerationItem
+    jobs: list[ModerationJobOut]
+    actions: list[ModerationActionOut]
+    credit_suggestions: list[CreditSuggestionOut] = Field(alias="creditSuggestions")
+
+
+class _StatsModel(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+
+class ReviewStatusCounts(_StatsModel):
+    pending: int = 0
+    accepted: int = 0
+    collapsed: int = 0
+    needs_review: int = Field(default=0, alias="needsReview")
+    not_required: int = Field(default=0, alias="notRequired")
+
+
+class JobStatusCounts(_StatsModel):
+    pending: int = 0
+    running: int = 0
+    succeeded: int = 0
+    failed: int = 0
+    superseded: int = 0
+
+
+class CreditSuggestionCounts(_StatsModel):
+    suggested: int = 0
+    confirmed: int = 0
+    rejected: int = 0
+    revoked: int = 0
+
+
+class StatsWindow(_StatsModel):
+    jobs_finished: int = Field(alias="jobsFinished")
+    succeeded: int
+    failed: int
+    retried_jobs: int = Field(alias="retriedJobs")
+    avg_duration_ms: float | None = Field(alias="avgDurationMs")
+    prompt_tokens: int = Field(alias="promptTokens")
+    completion_tokens: int = Field(alias="completionTokens")
+    estimated_cost_usd: float = Field(alias="estimatedCostUsd")
+    manual_decisions: int = Field(alias="manualDecisions")
+
+
+class StatsTotals(_StatsModel):
+    jobs_finished: int = Field(alias="jobsFinished")
+    prompt_tokens: int = Field(alias="promptTokens")
+    estimated_cost_usd: float = Field(alias="estimatedCostUsd")
+
+
+class StatsDailyBucket(_StatsModel):
+    date: str
+    accepted: int = 0
+    collapsed: int = 0
+    needs_review: int = Field(default=0, alias="needsReview")
+    failed: int = 0
+    estimated_cost_usd: float = Field(default=0.0, alias="estimatedCostUsd")
+
+
+class ErrorCodeCount(_StatsModel):
+    code: str
+    count: int
+
+
+class VersionCount(_StatsModel):
+    model_version: str | None = Field(alias="modelVersion")
+    rule_version: str | None = Field(alias="ruleVersion")
+    question_set_version: str | None = Field(alias="questionSetVersion")
+    count: int
+
+
+class ModerationStatsOut(_StatsModel):
+    days: int
+    review_status_counts: ReviewStatusCounts = Field(alias="reviewStatusCounts")
+    job_status_counts: JobStatusCounts = Field(alias="jobStatusCounts")
+    credit_suggestion_counts: CreditSuggestionCounts = Field(alias="creditSuggestionCounts")
+    window: StatsWindow
+    totals: StatsTotals
+    daily: list[StatsDailyBucket]
+    error_codes: list[ErrorCodeCount] = Field(alias="errorCodes")
+    versions: list[VersionCount]

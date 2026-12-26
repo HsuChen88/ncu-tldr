@@ -1,6 +1,6 @@
 import logging
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, timedelta, timezone
 
 from fastapi import HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -9,12 +9,23 @@ from app.models.credit_adjustment_suggestion import CreditAdjustmentSuggestion
 from app.models.review import Review
 from app.repositories.review_moderation_admin_repo import review_moderation_admin_repo as repo
 from app.schemas.review_moderation import (
+    CreditSuggestionCounts,
     CreditSuggestionOut,
     CreditSuggestionPage,
+    ErrorCodeCount,
+    JobStatusCounts,
+    ModerationActionOut,
     ModerationJobOut,
+    ModerationStatsOut,
+    ReviewHistoryOut,
     ReviewModerationItem,
     ReviewModerationPage,
+    ReviewStatusCounts,
+    StatsDailyBucket,
+    StatsTotals,
+    StatsWindow,
     UserCreditOut,
+    VersionCount,
 )
 
 logger = logging.getLogger(__name__)
@@ -26,6 +37,10 @@ _DECIDABLE = ("needs_review", "collapsed", "accepted")
 
 def _conflict(detail: str) -> HTTPException:
     return HTTPException(status_code=status.HTTP_409_CONFLICT, detail=detail)
+
+
+#: Taipei has no DST, so a fixed offset matches the SQL ``AT TIME ZONE 'Asia/Taipei'`` day bucketing.
+_TAIPEI = timezone(timedelta(hours=8))
 
 
 def _suggestion_out(row) -> CreditSuggestionOut:
@@ -160,6 +175,84 @@ class ReviewModerationAdminService:
 
     async def _suggestion_view(self, db: AsyncSession, suggestion_id: int) -> CreditSuggestionOut:
         return _suggestion_out(await repo.suggestion_row(db, suggestion_id))
+
+    async def review_history(self, db: AsyncSession, review_id: int) -> ReviewHistoryOut:
+        row = await repo.review_row(db, review_id)
+        if row is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Review {review_id} not found")
+        review, course_title, user_display_name = row
+        jobs = await repo.jobs_for_review(db, review_id)
+        actions = await repo.actions_for_review(db, review_id)
+        suggestions = await repo.suggestions_for_review(db, review_id)
+        action_outs = []
+        for action, actor_name in actions:
+            data = {name: getattr(action, name) for name in ModerationActionOut.model_fields if name != "actor_display_name"}
+            action_outs.append(ModerationActionOut.model_validate({**data, "actor_display_name": actor_name}))
+        return ReviewHistoryOut(
+            review=_review_item(review, course_title, user_display_name, jobs[0] if jobs else None),
+            jobs=[ModerationJobOut.model_validate(j) for j in jobs],
+            actions=action_outs,
+            credit_suggestions=[_suggestion_out(r) for r in suggestions],
+        )
+
+    async def stats(self, db: AsyncSession, *, days: int) -> ModerationStatsOut:
+        today = datetime.now(_TAIPEI).date()
+        first_day = today - timedelta(days=days - 1)
+        since = datetime(first_day.year, first_day.month, first_day.day, tzinfo=_TAIPEI)
+
+        review_counts = await repo.review_status_counts(db)
+        job_counts = await repo.job_status_counts(db)
+        suggestion_counts = await repo.suggestion_status_counts(db)
+        w = await repo.window_summary(db, since)
+        manual = await repo.manual_decisions_since(db, since)
+        totals = await repo.totals(db)
+        buckets = await repo.daily_buckets(db, since)
+        errors = await repo.error_codes(db, since)
+        versions = await repo.versions(db, since)
+
+        daily = []
+        for offset in range(days):
+            day: date = first_day + timedelta(days=offset)
+            accepted, collapsed, needs_review, failed, cost = buckets.get(day, (0, 0, 0, 0, 0))
+            daily.append(
+                StatsDailyBucket(
+                    date=day.isoformat(),
+                    accepted=accepted,
+                    collapsed=collapsed,
+                    needs_review=needs_review,
+                    failed=failed,
+                    estimated_cost_usd=float(cost),
+                )
+            )
+        return ModerationStatsOut(
+            days=days,
+            review_status_counts=ReviewStatusCounts(
+                pending=review_counts.get("pending", 0),
+                accepted=review_counts.get("accepted", 0),
+                collapsed=review_counts.get("collapsed", 0),
+                needs_review=review_counts.get("needs_review", 0),
+                not_required=review_counts.get("not_required", 0),
+            ),
+            job_status_counts=JobStatusCounts(**{k: v for k, v in job_counts.items() if k in JobStatusCounts.model_fields}),
+            credit_suggestion_counts=CreditSuggestionCounts(
+                **{k: v for k, v in suggestion_counts.items() if k in CreditSuggestionCounts.model_fields}
+            ),
+            window=StatsWindow(
+                jobs_finished=w[0],
+                succeeded=w[1],
+                failed=w[2],
+                retried_jobs=w[3],
+                avg_duration_ms=float(w[4]) if w[4] is not None else None,
+                prompt_tokens=int(w[5]),
+                completion_tokens=int(w[6]),
+                estimated_cost_usd=float(w[7]),
+                manual_decisions=manual,
+            ),
+            totals=StatsTotals(jobs_finished=totals[0], prompt_tokens=int(totals[1]), estimated_cost_usd=float(totals[2])),
+            daily=daily,
+            error_codes=[ErrorCodeCount(code=c, count=n) for c, n in errors],
+            versions=[VersionCount(model_version=m, rule_version=r, question_set_version=q, count=n) for m, r, q, n in versions],
+        )
 
     async def _transition(
         self,

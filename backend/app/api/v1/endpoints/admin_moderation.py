@@ -15,6 +15,8 @@ from app.schemas.review_moderation import (
     CreditSuggestionStatus,
     ModerationDecisionIn,
     ModerationListStatus,
+    ModerationStatsOut,
+    ReviewHistoryOut,
     ReviewModerationItem,
     ReviewModerationPage,
     UserCreditOut,
@@ -36,6 +38,24 @@ async def list_review_moderation(
 ):
     logger.debug("List review moderation admin_id=%s status=%s", admin.id, status)
     return await service.list_reviews(db, review_status=status, course_id=course_id, limit=limit, offset=offset)
+
+
+@router.get("/review-moderation/stats", response_model=ModerationStatsOut, response_model_by_alias=True)
+async def review_moderation_stats(
+    days: int = Query(default=14, ge=1, le=90),
+    db: AsyncSession = Depends(get_db),
+    admin: User = Depends(get_current_admin),
+):
+    return await service.stats(db, days=days)
+
+
+@router.get("/review-moderation/{review_id}/history", response_model=ReviewHistoryOut, response_model_by_alias=True)
+async def review_moderation_history(
+    review_id: int,
+    db: AsyncSession = Depends(get_db),
+    admin: User = Depends(get_current_admin),
+):
+    return await service.review_history(db, review_id)
 
 
 @router.post("/review-moderation/{review_id}/decision", response_model=ReviewModerationItem, response_model_by_alias=True)
