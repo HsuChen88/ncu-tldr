@@ -86,6 +86,8 @@ async def test_request_shape() -> None:
     }
     for name, q in body["questions"].items():
         assert q["type"] == ("choice" if name == "contradicts_same_semester" else "noul")
+    for q in body["questions"].values():
+        assert "甜＝給分高" in q["instructions"] and "涼＝負擔輕" in q["instructions"]
     assert set(body["questions"]["contradicts_same_semester"]["criteria"]) == {"contradicts", "consistent", "cannot_determine"}
     state = body["state"]
     assert state["review_text"] == "作業每週一次，期中考很難"

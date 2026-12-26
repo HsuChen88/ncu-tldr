@@ -7,7 +7,7 @@ from enum import StrEnum
 
 from pydantic import BaseModel, ConfigDict, Field
 
-QUESTION_SET_VERSION = "jev-review-questions/v1"
+QUESTION_SET_VERSION = "jev-review-questions/v2"
 
 
 class Answer(StrEnum):
