@@ -124,6 +124,9 @@ services:
       context: ./backend
       dockerfile: Dockerfile
       target: dev
+    # Defined only in the dev overlay (the prod rollout is pending), so it needs its own env_file.
+    env_file:
+      - ./.env
     depends_on:
       db:
         condition: service_healthy
