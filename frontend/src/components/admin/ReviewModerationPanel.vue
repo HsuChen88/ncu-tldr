@@ -418,14 +418,16 @@ onMounted(load)
 .review__judgments {
   display: grid;
   gap: 4px;
+  max-width: 560px;
   margin: 0 0 var(--spacing-sm);
   padding: 0;
   list-style: none;
 }
 
+/* label | answer | confidence bar | percent: aligned columns across the five rows */
 .judgment {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 64px 80px 40px;
+  grid-template-columns: 11em 4.5em minmax(80px, 1fr) 3em;
   gap: var(--spacing-sm);
   align-items: center;
   font-size: var(--font-size-xs);
@@ -435,6 +437,10 @@ onMounted(load)
 .judgment__answer {
   font-weight: 700;
   color: var(--color-text-primary);
+}
+
+.judgment__percent {
+  text-align: right;
 }
 
 .judgment__bar {
@@ -503,6 +509,10 @@ onMounted(load)
 @media (max-width: 520px) {
   .judgment {
     grid-template-columns: minmax(0, 1fr) 56px;
+  }
+
+  .judgment__answer {
+    text-align: right;
   }
 
   .judgment__bar,
