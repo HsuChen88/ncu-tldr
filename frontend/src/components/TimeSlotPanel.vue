@@ -2,55 +2,13 @@
 import type { TimeSlot } from '@/types'
 import { useFocusTrap } from '@vueuse/integrations/useFocusTrap'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { PERIOD_TIME_LABELS, PERIODS, WEEKDAYS } from '@/utils/timeSlots'
 
 const props = defineProps<{ visible: boolean, activeSlots?: TimeSlot[] }>()
 const emit = defineEmits<{
   close: []
   submit: [slots: TimeSlot[]]
 }>()
-
-const DAYS = [
-  { label: '一', value: 1 },
-  { label: '二', value: 2 },
-  { label: '三', value: 3 },
-  { label: '四', value: 4 },
-  { label: '五', value: 5 },
-  { label: '六', value: 6 },
-]
-
-const PERIODS = [
-  { label: '0', value: '0' },
-  { label: '1', value: '1' },
-  { label: '2', value: '2' },
-  { label: '3', value: '3' },
-  { label: '4', value: '4' },
-  { label: 'Z', value: 'Z' },
-  { label: '5', value: '5' },
-  { label: '6', value: '6' },
-  { label: '7', value: '7' },
-  { label: '8', value: '8' },
-  { label: '9', value: '9' },
-  { label: 'A', value: 'A' },
-  { label: 'B', value: 'B' },
-  { label: 'C', value: 'C' },
-]
-
-const TIME_LABELS: Record<string, string> = {
-  0: '07:00~08:50',
-  1: '08:00~09:50',
-  2: '09:00~10:50',
-  3: '10:00~11:50',
-  4: '11:00~12:50',
-  Z: '12:00~13:50',
-  5: '13:00~14:50',
-  6: '14:00~15:50',
-  7: '15:00~16:50',
-  8: '16:00~17:50',
-  9: '17:00~18:50',
-  A: '18:00~19:50',
-  B: '19:00~20:50',
-  C: '20:00~20:50',
-}
 
 const dialogRef = ref<HTMLElement | null>(null)
 const { activate, deactivate } = useFocusTrap(dialogRef)
@@ -161,7 +119,7 @@ function handleSubmit(): void {
             <div class="tsp__grid">
               <div class="tsp__corner" />
               <div
-                v-for="day in DAYS"
+                v-for="day in WEEKDAYS"
                 :key="day.value"
                 class="tsp__day-header"
               >
@@ -174,10 +132,10 @@ function handleSubmit(): void {
               >
                 <div class="tsp__period-label">
                   <span class="tsp__period-num">{{ p.label }}</span>
-                  <span class="tsp__period-time">{{ TIME_LABELS[p.value] }}</span>
+                  <span class="tsp__period-time">{{ PERIOD_TIME_LABELS[p.value] }}</span>
                 </div>
                 <button
-                  v-for="day in DAYS"
+                  v-for="day in WEEKDAYS"
                   :key="day.value"
                   type="button"
                   class="tsp__cell"
