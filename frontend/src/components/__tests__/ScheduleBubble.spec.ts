@@ -40,6 +40,11 @@ describe('scheduleBubble', () => {
     const bubble = wrapper.get('.schedule-bubble')
     expect(bubble.text()).toContain('查看課表')
     expect(bubble.text()).toContain('3')
+    // 小精靈是裝飾，不能讓問號混進按鈕的無障礙名稱。
+    const sprite = bubble.get('.sprite')
+    expect(sprite.attributes('aria-hidden')).toBe('true')
+    expect(sprite.findAll('.sprite__mark')).toHaveLength(3)
+    expect(bubble.attributes('aria-label')).toBe('查看課表（已儲存 3 門課程）')
     expect(document.body.querySelector('[role="dialog"]')).toBeNull()
 
     await bubble.trigger('click')

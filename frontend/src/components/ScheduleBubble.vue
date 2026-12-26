@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { nextTick, shallowRef, useTemplateRef } from 'vue'
 import { useSavedCourses } from '@/composables/useSavedCourses'
+import CourseSprite from './CourseSprite.vue'
 import ScheduleDialog from './ScheduleDialog.vue'
 
 const { savedCourses } = useSavedCourses()
@@ -31,10 +32,7 @@ async function close() {
     :aria-label="`查看課表（已儲存 ${savedCourses.length} 門課程）`"
     @click="onClick"
   >
-    <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-      <rect x="3" y="4" width="18" height="17" rx="2" />
-      <path d="M3 9h18M9 9v12M15 9v12M3 15h18" />
-    </svg>
+    <CourseSprite :size="40" />
     <span class="schedule-bubble__label">查看課表</span>
     <span v-if="savedCourses.length" class="schedule-bubble__badge" aria-hidden="true">{{ savedCourses.length }}</span>
   </button>
@@ -50,8 +48,8 @@ async function close() {
   z-index: 50;
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding: 12px 18px;
+  gap: 10px;
+  padding: 8px 18px 8px 10px;
   background: #fff;
   border: 1px solid #dce5da;
   border-radius: var(--radius-full);
@@ -98,7 +96,7 @@ async function close() {
   .schedule-bubble {
     left: 12px;
     bottom: max(18px, env(safe-area-inset-bottom));
-    padding: 12px;
+    padding: 8px 12px 8px 8px;
   }
 
   .schedule-bubble__label {
