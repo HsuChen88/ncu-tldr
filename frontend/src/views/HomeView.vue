@@ -30,9 +30,10 @@ const currentPage = ref(1)
 
 const sortedCourses = computed(() => {
   const ids = savedCourseIds.value
-  const saved = orderedSavedCourses.value.filter(c =>
-    courseStore.filteredCourses.some(row => row.id === c.id),
-  )
+  // 已儲存清單可能含不在本次結果內的快照，置頂只取本次結果中的完整課程資料。
+  const saved = orderedSavedCourses.value
+    .map(c => courseStore.filteredCourses.find(row => row.id === c.id))
+    .filter((c): c is Course => c !== undefined)
   const unsaved = [...courseStore.filteredCourses].filter(c => !ids.has(c.id))
 
   return [...saved, ...unsaved]

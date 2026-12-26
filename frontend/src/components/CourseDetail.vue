@@ -60,7 +60,7 @@ const guestPreviewComments: CourseComment[] = [
 ]
 
 function handleToggleSave() {
-  toggleSave(props.course.id)
+  toggleSave(props.course)
 }
 
 function handleSearch(query: string): void {
