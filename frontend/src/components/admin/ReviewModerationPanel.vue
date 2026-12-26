@@ -38,6 +38,12 @@ const noteDraft = ref('')
 const isSaving = ref(false)
 const historyId = ref<number | null>(null)
 
+// Safari does not focus buttons on click; focus explicitly so the drawer can return focus here.
+function openHistory(reviewId: number, event: MouseEvent): void {
+  (event.currentTarget as HTMLElement | null)?.focus()
+  historyId.value = reviewId
+}
+
 const pageCount = computed(() => Math.max(1, Math.ceil(total.value / PAGE_SIZE)))
 const courseId = computed(() => {
   const value = Number.parseInt(courseIdInput.value, 10)
@@ -224,7 +230,7 @@ onMounted(load)
               {{ DECISION_LABELS[decision] }}
             </button>
           </template>
-          <button type="button" data-action="history" @click="historyId = item.reviewId">
+          <button type="button" data-action="history" @click="openHistory(item.reviewId, $event)">
             詳細紀錄
           </button>
         </div>

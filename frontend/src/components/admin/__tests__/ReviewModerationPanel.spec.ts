@@ -167,6 +167,7 @@ describe('reviewModerationPanel', () => {
     await flushPromises()
 
     expect(historyMock).toHaveBeenCalledWith(11)
-    expect(wrapper.get('[role="dialog"]').text()).toContain('詳細紀錄 #11')
+    expect(document.body.querySelector('[role="dialog"]')?.textContent).toContain('詳細紀錄 #11')
+    wrapper.unmount()
   })
 })
