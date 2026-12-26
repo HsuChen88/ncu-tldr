@@ -12,8 +12,6 @@ vi.mock('@/composables/useSavedCourses', () => ({
   useSavedCourses: () => ({ savedCourses: savedRef }),
 }))
 
-const POSITION_KEY = 'ncu-tldr:schedule-bubble-position'
-
 const courses: Course[] = [
   { id: 1, name: '演算法', teacher: '王老師', tags: [], time: '一3 / 一4' },
   { id: 2, name: '資料結構', teacher: '李老師', tags: [], time: '一4' },
@@ -24,12 +22,6 @@ function cell(day: string, period: string) {
   const button = [...document.body.querySelectorAll<HTMLButtonElement>('.sd__course')]
     .find(b => b.getAttribute('aria-label')?.startsWith(`週${day} 第${period}節`))
   return button?.closest('.sd__cell') ?? null
-}
-
-/** jsdom 的 PointerEvent 不完整，用 MouseEvent 帶座標即可走完拖移流程。 */
-async function pointer(el: Element, type: string, clientX: number, clientY: number) {
-  el.dispatchEvent(new MouseEvent(type, { clientX, clientY, button: 0, bubbles: true }))
-  await flushPromises()
 }
 
 beforeEach(() => {
@@ -106,50 +98,12 @@ describe('scheduleBubble', () => {
     wrapper.unmount()
   })
 
-  it('drags without opening and remembers the position', async () => {
-    const wrapper = mount(ScheduleBubble, { attachTo: document.body })
-    const bubble = wrapper.get('.schedule-bubble')
-    await pointer(bubble.element, 'pointerdown', 30, 700)
-    await pointer(bubble.element, 'pointermove', 230, 900)
-    await pointer(bubble.element, 'pointerup', 230, 900)
-    await bubble.trigger('click')
-
-    expect(document.body.querySelector('[role="dialog"]')).toBeNull()
-    // jsdom 的 rect 為 0，抓取點偏移即 (30, 700)，泡泡左上角跟著指標移到 (200, 200)。
-    expect(bubble.attributes('style')).toContain('left: 200px')
-    expect(bubble.attributes('style')).toContain('top: 200px')
-    expect(JSON.parse(localStorage.getItem(POSITION_KEY)!)).toEqual({ x: 200, y: 200 })
-
-    await bubble.trigger('click')
-    expect(document.body.querySelector('[role="dialog"]')).not.toBeNull()
-    wrapper.unmount()
-  })
-
-  it('treats a tiny pointer jitter as a click', async () => {
-    const wrapper = mount(ScheduleBubble, { attachTo: document.body })
-    const bubble = wrapper.get('.schedule-bubble')
-    await pointer(bubble.element, 'pointerdown', 30, 700)
-    await pointer(bubble.element, 'pointermove', 32, 701)
-    await pointer(bubble.element, 'pointerup', 32, 701)
-    await bubble.trigger('click')
-    expect(document.body.querySelector('[role="dialog"]')).not.toBeNull()
-    expect(localStorage.getItem(POSITION_KEY)).toBeNull()
-    wrapper.unmount()
-  })
-
-  it('restores a stored position clamped to the viewport and ignores bad data', async () => {
-    localStorage.setItem(POSITION_KEY, JSON.stringify({ x: 99999, y: -50 }))
+  it('stays pinned to the default bottom-left slot', async () => {
+    // 舊版可拖移時留下的位置不再生效。
+    localStorage.setItem('ncu-tldr:schedule-bubble-position', JSON.stringify({ x: 400, y: 200 }))
     const wrapper = mount(ScheduleBubble, { attachTo: document.body })
     await flushPromises()
-    const style = wrapper.get('.schedule-bubble').attributes('style')
-    expect(style).toContain(`left: ${window.innerWidth - 8}px`)
-    expect(style).toContain('top: 8px')
+    expect(wrapper.get('.schedule-bubble').attributes('style')).toBeUndefined()
     wrapper.unmount()
-
-    localStorage.setItem(POSITION_KEY, '{bad')
-    const fresh = mount(ScheduleBubble, { attachTo: document.body })
-    await flushPromises()
-    expect(fresh.get('.schedule-bubble').attributes('style')).toBeUndefined()
-    fresh.unmount()
   })
 })
