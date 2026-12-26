@@ -273,3 +273,52 @@ async def recover_moderation_jobs(session_factory: async_sessionmaker[AsyncSessi
                 requeued += 1
     logger.info("Moderation recovery reset=%s failed=%s requeued=%s", reset, failed, requeued)
     return {"reset": reset, "failed": failed, "requeued": requeued}
+
+
+async def backfill_moderation_jobs(
+    session_factory: async_sessionmaker[AsyncSession],
+    arq: ArqRedis,
+    *,
+    limit: int | None = None,
+    batch_size: int = 50,
+    spread_seconds: int = 0,
+    dry_run: bool = False,
+) -> dict[str, int]:
+    """Create and enqueue jobs for pending reviews that never got one (see migration v39).
+
+    Review status is left untouched. Safe to rerun: the idempotency key prevents duplicates and
+    reviews that already have a job for their version are not selected. Enqueue failures are
+    counted; recovery re-enqueues those rows later.
+    """
+    settings = get_settings()
+    batch_size = max(batch_size, 1)
+    async with session_factory() as db:
+        candidates = await review_moderation_repo.count_backfill_candidates(db, limit=limit)
+    counts = {"candidates": candidates, "created": 0, "enqueued": 0, "enqueue_failed": 0}
+    if dry_run or candidates == 0:
+        return counts
+
+    after_id = 0
+    processed = 0
+    while processed < candidates:
+        async with session_factory() as db, db.begin():
+            batch = await review_moderation_repo.list_backfill_candidates(
+                db, after_id=after_id, limit=min(batch_size, candidates - processed)
+            )
+            job_ids = [
+                await review_moderation_repo.create_job_idempotent(
+                    db, review_id, version, max_attempts=settings.review_moderation_max_attempts
+                )
+                for review_id, version in batch
+            ]
+        if not batch:
+            break
+        counts["created"] += len(job_ids)
+        for job_id in job_ids:
+            defer = processed * spread_seconds // candidates if spread_seconds > 0 else 0
+            async with session_factory() as db:
+                ok = await enqueue_moderation_job(db, arq, job_id, defer_seconds=defer)
+            counts["enqueued" if ok else "enqueue_failed"] += 1
+            processed += 1
+        after_id = batch[-1][0]
+    return counts

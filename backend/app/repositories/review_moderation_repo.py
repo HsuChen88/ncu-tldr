@@ -39,6 +39,33 @@ class ReviewModerationRepository:
             job_id = (await db.execute(select(ReviewModerationJob.id).where(ReviewModerationJob.idempotency_key == key))).scalar_one()
         return job_id
 
+    def _backfill_candidates(self):
+        has_job = (
+            select(ReviewModerationJob.id)
+            .where(ReviewModerationJob.review_id == Review.id, ReviewModerationJob.review_version == Review.version)
+            .exists()
+        )
+        return (
+            Review.is_deleted.is_(False),
+            Review.moderation_status == "pending",
+            sa.func.btrim(sa.func.coalesce(Review.content, ""), " \t\r\n") != "",
+            ~has_job,
+        )
+
+    async def count_backfill_candidates(self, db: AsyncSession, *, limit: int | None = None) -> int:
+        """Reviews pending moderation that have no job row for their current version."""
+        ids = select(Review.id).where(*self._backfill_candidates()).order_by(Review.id)
+        if limit is not None:
+            ids = ids.limit(limit)
+        return (await db.execute(select(sa.func.count()).select_from(ids.subquery()))).scalar_one()
+
+    async def list_backfill_candidates(self, db: AsyncSession, *, after_id: int, limit: int) -> list[tuple[int, int]]:
+        """``(review_id, version)`` of candidates with id above ``after_id``, ordered by id."""
+        result = await db.execute(
+            select(Review.id, Review.version).where(Review.id > after_id, *self._backfill_candidates()).order_by(Review.id).limit(limit)
+        )
+        return [(row[0], row[1]) for row in result.all()]
+
     async def supersede_older_pending(self, db: AsyncSession, review_id: int, current_version: int) -> int:
         """Mark pending jobs for versions older than ``current_version`` as superseded."""
         now = datetime.now(UTC)
