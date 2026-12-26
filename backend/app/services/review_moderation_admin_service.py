@@ -9,6 +9,8 @@ from app.models.credit_adjustment_suggestion import CreditAdjustmentSuggestion
 from app.models.review import Review
 from app.repositories.review_moderation_admin_repo import review_moderation_admin_repo as repo
 from app.schemas.review_moderation import (
+    CreditSuggestionOut,
+    CreditSuggestionPage,
     ModerationJobOut,
     ReviewModerationItem,
     ReviewModerationPage,
@@ -26,7 +28,19 @@ def _conflict(detail: str) -> HTTPException:
     return HTTPException(status_code=status.HTTP_409_CONFLICT, detail=detail)
 
 
-def _review_item(review: Review, job) -> ReviewModerationItem:
+def _suggestion_out(row) -> CreditSuggestionOut:
+    suggestion, display_name, course_id, course_title, review_content = row
+    extras = {
+        "user_display_name": display_name,
+        "course_id": course_id,
+        "course_title": course_title,
+        "review_content": review_content,
+    }
+    data = {name: getattr(suggestion, name) for name in CreditSuggestionOut.model_fields if name not in extras}
+    return CreditSuggestionOut.model_validate({**data, **extras})
+
+
+def _review_item(review: Review, course_title: str, user_display_name: str | None, job) -> ReviewModerationItem:
     item = ReviewModerationItem.model_validate(
         {
             "reviewId": review.id,
@@ -39,6 +53,10 @@ def _review_item(review: Review, job) -> ReviewModerationItem:
             "moderatedAt": review.moderated_at,
             "semester": review.semester,
             "content": review.content,
+            "courseTitle": course_title,
+            "userDisplayName": user_display_name,
+            "createdAt": review.created_at,
+            "updatedAt": review.updated_at,
         }
     )
     if job is not None:
@@ -47,10 +65,12 @@ def _review_item(review: Review, job) -> ReviewModerationItem:
 
 
 class ReviewModerationAdminService:
-    async def list_reviews(self, db: AsyncSession, *, review_status: str, limit: int, offset: int) -> ReviewModerationPage:
-        reviews, total = await repo.list_reviews(db, status=review_status, limit=limit, offset=offset)
-        jobs = await repo.latest_jobs(db, [r.id for r in reviews])
-        return ReviewModerationPage(items=[_review_item(r, jobs.get(r.id)) for r in reviews], total=total)
+    async def list_reviews(
+        self, db: AsyncSession, *, review_status: str, course_id: int | None = None, limit: int, offset: int
+    ) -> ReviewModerationPage:
+        rows, total = await repo.list_reviews(db, status=review_status, course_id=course_id, limit=limit, offset=offset)
+        jobs = await repo.latest_jobs(db, [r.id for r, _, _ in rows])
+        return ReviewModerationPage(items=[_review_item(r, title, name, jobs.get(r.id)) for r, title, name in rows], total=total)
 
     async def decide(
         self,
@@ -79,6 +99,7 @@ class ReviewModerationAdminService:
         review.moderation_reasons = [f"manual:{new_status}"]
         review.moderated_version = review.version
         review.moderated_at = now
+        review.updated_at = now
         await db.flush()
         await repo.add_action(
             db,
@@ -103,7 +124,8 @@ class ReviewModerationAdminService:
             revoked_ids,
             rejected_ids,
         )
-        item = _review_item(review, job)
+        _, course_title, user_display_name = await repo.review_row(db, review.id)  # type: ignore[misc]
+        item = _review_item(review, course_title, user_display_name, job)
         item.revoked_suggestion_ids = revoked_ids
         item.rejected_suggestion_ids = rejected_ids
         return item
@@ -132,8 +154,12 @@ class ReviewModerationAdminService:
         await db.flush()
         return revoked_ids, rejected_ids
 
-    async def list_suggestions(self, db: AsyncSession, *, suggestion_status: str, limit: int, offset: int):
-        return await repo.list_suggestions(db, status=suggestion_status, limit=limit, offset=offset)
+    async def list_suggestions(self, db: AsyncSession, *, suggestion_status: str, limit: int, offset: int) -> CreditSuggestionPage:
+        rows, total = await repo.list_suggestions(db, status=suggestion_status, limit=limit, offset=offset)
+        return CreditSuggestionPage(items=[_suggestion_out(r) for r in rows], total=total)
+
+    async def _suggestion_view(self, db: AsyncSession, suggestion_id: int) -> CreditSuggestionOut:
+        return _suggestion_out(await repo.suggestion_row(db, suggestion_id))
 
     async def _transition(
         self,
@@ -154,25 +180,23 @@ class ReviewModerationAdminService:
 
     async def decide_suggestion(
         self, db: AsyncSession, suggestion_id: int, *, admin_id: uuid.UUID, confirm: bool, note: str | None
-    ) -> CreditAdjustmentSuggestion:
+    ) -> CreditSuggestionOut:
         suggestion = await self._transition(db, suggestion_id, from_status="suggested", to_status="confirmed" if confirm else "rejected")
         suggestion.decided_by_user_id = admin_id
         suggestion.decided_at = suggestion.updated_at
         suggestion.decision_note = note
         await db.flush()
         logger.info("Credit suggestion %s id=%s admin_id=%s", suggestion.status, suggestion_id, admin_id)
-        return suggestion
+        return await self._suggestion_view(db, suggestion_id)
 
-    async def revoke_suggestion(
-        self, db: AsyncSession, suggestion_id: int, *, admin_id: uuid.UUID, reason: str
-    ) -> CreditAdjustmentSuggestion:
+    async def revoke_suggestion(self, db: AsyncSession, suggestion_id: int, *, admin_id: uuid.UUID, reason: str) -> CreditSuggestionOut:
         suggestion = await self._transition(db, suggestion_id, from_status="confirmed", to_status="revoked")
         suggestion.revoked_by_user_id = admin_id
         suggestion.revoked_at = suggestion.updated_at
         suggestion.revoke_reason = reason
         await db.flush()
         logger.info("Credit suggestion revoked id=%s admin_id=%s", suggestion_id, admin_id)
-        return suggestion
+        return await self._suggestion_view(db, suggestion_id)
 
     async def user_credit(self, db: AsyncSession, user_id: uuid.UUID) -> UserCreditOut:
         if not await repo.user_exists(db, user_id):

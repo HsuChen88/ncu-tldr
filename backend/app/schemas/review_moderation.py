@@ -4,7 +4,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
-ModerationListStatus = Literal["pending", "accepted", "collapsed", "needs_review"]
+ModerationListStatus = Literal["pending", "accepted", "collapsed", "needs_review", "not_required"]
 ManualDecisionStatus = Literal["accepted", "collapsed"]
 CreditSuggestionStatus = Literal["suggested", "confirmed", "rejected", "revoked"]
 
@@ -26,6 +26,12 @@ class ModerationJobOut(_AdminModel):
     question_set_version: str | None = Field(alias="questionSetVersion")
     rule_version: str | None = Field(alias="ruleVersion")
     finished_at: datetime | None = Field(alias="finishedAt")
+    created_at: datetime = Field(alias="createdAt")
+    started_at: datetime | None = Field(alias="startedAt")
+    duration_ms: int | None = Field(alias="durationMs")
+    prompt_tokens: int | None = Field(alias="promptTokens")
+    completion_tokens: int | None = Field(alias="completionTokens")
+    estimated_cost_usd: float | None = Field(alias="estimatedCostUsd")
 
 
 class ReviewModerationItem(_AdminModel):
@@ -39,6 +45,10 @@ class ReviewModerationItem(_AdminModel):
     moderated_at: datetime | None = Field(alias="moderatedAt")
     semester: str
     content: str | None
+    course_title: str = Field(alias="courseTitle")
+    user_display_name: str | None = Field(alias="userDisplayName")
+    created_at: datetime = Field(alias="createdAt")
+    updated_at: datetime = Field(alias="updatedAt")
     latest_job: ModerationJobOut | None = Field(alias="latestJob", default=None)
     #: Only populated by a manual ``accepted`` decision: penalties withdrawn as a side effect.
     revoked_suggestion_ids: list[int] = Field(alias="revokedSuggestionIds", default_factory=list)
@@ -74,6 +84,10 @@ class CreditSuggestionOut(_AdminModel):
     revoked_at: datetime | None = Field(alias="revokedAt")
     revoke_reason: str | None = Field(alias="revokeReason")
     created_at: datetime = Field(alias="createdAt")
+    user_display_name: str | None = Field(alias="userDisplayName")
+    course_id: int = Field(alias="courseId")
+    course_title: str = Field(alias="courseTitle")
+    review_content: str | None = Field(alias="reviewContent")
 
 
 class CreditSuggestionPage(BaseModel):
