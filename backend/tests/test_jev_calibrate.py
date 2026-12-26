@@ -53,8 +53,8 @@ def test_build_input_cross_semester_drops_syllabus(last) -> None:
 
 
 def test_false_collapse_depends_on_threshold() -> None:
-    # Q3 emotion YES 0.7 + Q2 related NO 0.7 -> collapsed at <=0.7, needs_review above.
-    weak = _record("weak", q2=(Answer.NO, 0.7), q3=(Answer.YES, 0.7))
+    # Q4 irrelevant YES 0.7 -> collapsed at <=0.7, needs_review above.
+    weak = _record("weak", q4=(Answer.YES, 0.7))
     good = _record("good")
     labels = {"weak": "accepted", "good": "accepted"}
     low, high = evaluate([weak, good], labels, [0.6, 0.8])
@@ -68,14 +68,14 @@ def test_false_collapse_depends_on_threshold() -> None:
 
 
 def test_missed_collapse_and_best_safe() -> None:
-    bad = _record("bad", q2=(Answer.NO, 0.7), q3=(Answer.YES, 0.7))
+    bad = _record("bad", q4=(Answer.YES, 0.7))
     reports = evaluate([bad], {"bad": "collapsed"}, [0.6, 0.8, 0.9])
     assert [r.missed_collapse_ids for r in reports] == [[], ["bad"], ["bad"]]
     assert best_safe_thresholds(reports) == [0.6]
 
 
 def test_best_safe_empty_when_all_false_collapse() -> None:
-    weak = _record("weak", q2=(Answer.NO, 0.9), q3=(Answer.YES, 0.9))
+    weak = _record("weak", q4=(Answer.YES, 0.9))
     assert best_safe_thresholds(evaluate([weak], {"weak": "accepted"}, [0.6, 0.9])) == []
 
 

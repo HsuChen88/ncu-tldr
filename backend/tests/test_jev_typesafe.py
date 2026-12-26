@@ -219,8 +219,8 @@ async def test_decide_on_mapped_output() -> None:
     assert decide((await reviewer.review(_inp())).judgments, 0.8).outcome is Outcome.ACCEPTED
     reviewer, _ = _reviewer(_json_handler(body=_ok(_answers(q1=0.9, q2=0.05, q3=0.97, q4=0.02))))
     d = decide((await reviewer.review(_inp())).judgments, 0.8)
-    assert d.outcome is Outcome.COLLAPSED
-    assert "emotion_only" in d.reasons
+    assert d.outcome is Outcome.NEEDS_REVIEW
+    assert "flag:emotion_only" in d.reasons
 
 
 async def test_review_raw_exposes_provider_answers() -> None:

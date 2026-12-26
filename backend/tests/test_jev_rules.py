@@ -28,26 +28,46 @@ def test_clean_review_accepted() -> None:
     assert d.suggest_credit_penalty is False
 
 
-@pytest.mark.parametrize(
-    ("kwargs", "reason"),
-    [
-        ({"q4": (Y, 0.9)}, "irrelevant_or_ad"),
-        ({"q1": (N, 0.9)}, "no_substance"),
-        ({"q3": (Y, 0.9), "q2": (N, 0.9)}, "emotion_only"),
-        ({"q5": (Y, 0.9)}, "contradicts_same_semester"),
-    ],
-)
-def test_each_collapse_reason_alone(kwargs: dict, reason: str) -> None:
-    d = decide(make(**kwargs), T)
+def test_irrelevant_or_ad_collapses_alone() -> None:
+    d = decide(make(q4=(Y, 0.9)), T)
     assert d.outcome is Outcome.COLLAPSED
-    assert d.reasons == [reason]
+    assert d.reasons == ["irrelevant_or_ad"]
     assert d.suggest_credit_penalty is True
 
 
-def test_multiple_reasons_in_order() -> None:
+def test_irrelevant_or_ad_wins_over_other_flags() -> None:
     d = decide(make(q1=(N, 1), q2=(N, 1), q3=(Y, 1), q4=(Y, 1), q5=(Y, 1)), T)
-    assert d.reasons == ["irrelevant_or_ad", "no_substance", "emotion_only", "contradicts_same_semester"]
     assert d.outcome is Outcome.COLLAPSED
+    assert d.reasons == ["irrelevant_or_ad"]
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "reasons"),
+    [
+        ({"q1": (N, 0.9)}, ["flag:no_substance"]),
+        ({"q3": (Y, 0.9), "q2": (N, 0.9)}, ["flag:emotion_only"]),
+        ({"q5": (Y, 0.9)}, ["flag:contradicts_same_semester"]),
+    ],
+)
+def test_former_collapse_reasons_need_review(kwargs: dict, reasons: list[str]) -> None:
+    d = decide(make(**kwargs), T)
+    assert d.outcome is Outcome.NEEDS_REVIEW
+    assert [r for r in d.reasons if r.startswith("flag:")] == reasons
+    assert d.suggest_credit_penalty is False
+
+
+def test_flags_listed_before_uncertain_blockers() -> None:
+    d = decide(make(q1=(N, 1), q2=(N, 1), q3=(Y, 1), q5=(Y, 1)), T)
+    assert d.outcome is Outcome.NEEDS_REVIEW
+    assert d.reasons == [
+        "flag:no_substance",
+        "flag:emotion_only",
+        "flag:contradicts_same_semester",
+        "uncertain:comprehensible_substantive",
+        "uncertain:course_related_info",
+        "uncertain:emotion_only",
+        "uncertain:contradicts_same_semester",
+    ]
 
 
 def test_short_but_specific_accepted() -> None:
@@ -57,12 +77,6 @@ def test_short_but_specific_accepted() -> None:
 def test_strong_emotion_with_course_info_accepted() -> None:
     assert decide(make(q3=(N, 0.9), q2=(Y, 0.9)), T).outcome is Outcome.ACCEPTED
     assert decide(make(q3=(Y, 0.3), q2=(Y, 0.9)), T).outcome is Outcome.ACCEPTED
-
-
-def test_emotion_only_without_course_info_collapsed() -> None:
-    d = decide(make(q3=(Y, 0.9), q2=(N, 0.9)), T)
-    assert d.outcome is Outcome.COLLAPSED
-    assert d.reasons == ["emotion_only"]
 
 
 def test_q5_unknown_never_collapses_or_blocks() -> None:
