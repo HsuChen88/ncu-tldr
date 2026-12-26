@@ -187,6 +187,11 @@ class TypeSafeJevReviewer:
             await self._client.aclose()
 
     async def review(self, inp: JevInput) -> JevResult:
+        result, _ = await self.review_raw(inp)
+        return result
+
+    async def review_raw(self, inp: JevInput) -> tuple[JevResult, dict[str, Any]]:
+        """Like review(), but also returns the raw provider `answers` dict (for calibration tooling)."""
         payload = {"model": self.model, "state": build_state(inp), "questions": build_questions()}
         headers = {"Authorization": f"Bearer {self._api_key}", "Content-Type": "application/json"}
         started = time.monotonic()
@@ -239,9 +244,10 @@ class TypeSafeJevReviewer:
         out_tok = out_tok if isinstance(out_tok, int) and not isinstance(out_tok, bool) else None
         cost = (Decimal(in_tok) * self._price / Decimal(1_000_000)).quantize(Decimal("0.000001")) if in_tok is not None else None
         logger.info("jev review ok model=%s input_tokens=%s output_tokens=%s duration_ms=%s", model_version, in_tok, out_tok, duration_ms)
-        return JevResult(
+        result = JevResult(
             judgments=judgments,
             model_version=model_version,
             usage=JevUsage(prompt_tokens=in_tok, completion_tokens=out_tok, estimated_cost_usd=cost),
             duration_ms=duration_ms,
         )
+        return result, answers

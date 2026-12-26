@@ -221,3 +221,12 @@ async def test_decide_on_mapped_output() -> None:
     d = decide((await reviewer.review(_inp())).judgments, 0.8)
     assert d.outcome is Outcome.COLLAPSED
     assert "emotion_only" in d.reasons
+
+
+async def test_review_raw_exposes_provider_answers() -> None:
+    answers = _answers(q1=0.91, q5=("contradicts", 0.7))
+    reviewer, _ = _reviewer(_json_handler(body=_ok(answers)))
+    res, raw = await reviewer.review_raw(_inp())
+    assert raw == answers
+    assert res.judgments.comprehensible_substantive.confidence == 0.91
+    assert (await reviewer.review(_inp())).judgments == res.judgments
