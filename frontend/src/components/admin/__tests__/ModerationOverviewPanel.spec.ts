@@ -63,6 +63,19 @@ describe('moderationOverviewPanel', () => {
     expect(zeroDay.every(rect => rect.attributes('height') === '0')).toBe(true)
   })
 
+  it('draws the chart at a fixed pixel height with a labelled y-axis', async () => {
+    const wrapper = mount(ModerationOverviewPanel)
+    await flushPromises()
+
+    const svg = wrapper.get('svg.chart__svg')
+    expect(svg.attributes('height')).toBe('220')
+    expect(svg.attributes('viewBox')).toBeUndefined()
+    const axisLabels = wrapper.findAll('.chart__axis text').map(t => t.text())
+    expect(axisLabels).toContain('0')
+    expect(axisLabels.length).toBeGreaterThanOrEqual(2)
+    expect(wrapper.findAll('.chart__total').length).toBeGreaterThan(0)
+  })
+
   it('refetches when the day range changes', async () => {
     const wrapper = mount(ModerationOverviewPanel)
     await flushPromises()

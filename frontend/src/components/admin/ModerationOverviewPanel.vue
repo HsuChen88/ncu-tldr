@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { ModerationStats } from '@/api/adminModeration'
+import { useElementSize } from '@vueuse/core'
 import { computed, onMounted, ref, watch } from 'vue'
 import { getModerationStats } from '@/api/adminModeration'
 import { reasonLabel } from '@/utils/moderationLabels'
@@ -16,28 +17,57 @@ const SERIES = [
   { key: 'failed', label: '失敗', color: 'var(--color-error)', pattern: 'cross' },
 ] as const
 
-const CHART_W = 600
-const CHART_H = 180
+// The chart is drawn in real pixels (no viewBox scaling) so text stays readable at any page width.
+const CHART_HEIGHT = 220
+const MARGIN = { top: 18, right: 8, bottom: 24, left: 34 }
+const PLOT_H = CHART_HEIGHT - MARGIN.top - MARGIN.bottom
+const FALLBACK_WIDTH = 600
+const TICK_LABEL_WIDTH = 44
+const TOTAL_LABEL_WIDTH = 22
+
+const chartRef = ref<HTMLElement | null>(null)
+const { width: measuredWidth } = useElementSize(chartRef)
+const chartWidth = computed(() => Math.max(measuredWidth.value || FALLBACK_WIDTH, 280))
+const plotW = computed(() => chartWidth.value - MARGIN.left - MARGIN.right)
 
 const days = ref(14)
 const stats = ref<ModerationStats | null>(null)
 const isLoading = ref(false)
 const loadFailed = ref(false)
 
+const maxTotal = computed(() => Math.max(1, ...(stats.value?.daily ?? []).map(d => d.accepted + d.collapsed + d.needsReview + d.failed)))
+
+const yTicks = computed(() => {
+  const max = maxTotal.value
+  const values = max >= 4 ? [0, Math.round(max / 2), max] : Array.from({ length: max + 1 }, (_, i) => i)
+  return Array.from(new Set(values), value => ({ value, y: MARGIN.top + PLOT_H - (value / max) * PLOT_H }))
+})
+
 const bars = computed(() => {
   const daily = stats.value?.daily ?? []
-  const max = Math.max(1, ...daily.map(d => d.accepted + d.collapsed + d.needsReview + d.failed))
-  const slot = CHART_W / Math.max(1, daily.length)
+  const max = maxTotal.value
+  const slot = plotW.value / Math.max(1, daily.length)
+  const tickStep = Math.max(1, Math.ceil(TICK_LABEL_WIDTH / slot))
   return daily.map((day, index) => {
-    let y = CHART_H
+    let y = MARGIN.top + PLOT_H
     const segments = SERIES.map((series) => {
       const value = day[series.key]
-      const height = (value / max) * CHART_H
+      const height = (value / max) * PLOT_H
       y -= height
       return { ...series, value, y, height }
     })
     const total = segments.reduce((sum, s) => sum + s.value, 0)
-    return { day, x: index * slot + slot * 0.15, width: slot * 0.7, segments, total }
+    return {
+      day,
+      x: MARGIN.left + index * slot + slot * 0.15,
+      width: slot * 0.7,
+      cx: MARGIN.left + index * slot + slot / 2,
+      topY: y,
+      segments,
+      total,
+      showTick: index % tickStep === 0,
+      showTotal: total > 0 && slot >= TOTAL_LABEL_WIDTH,
+    }
   })
 })
 
@@ -170,55 +200,75 @@ onMounted(load)
             {{ series.label }}
           </li>
         </ul>
-        <svg
-          class="chart__svg"
-          :viewBox="`0 0 ${CHART_W} ${CHART_H + 22}`"
-          role="img"
-          :aria-label="`近 ${stats.days} 日每日審核結果長條圖`"
-        >
-          <defs>
-            <pattern id="pattern-hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-              <line x1="0" y1="0" x2="0" y2="6" stroke="#fff" stroke-width="2" />
-            </pattern>
-            <pattern id="pattern-dots" width="6" height="6" patternUnits="userSpaceOnUse">
-              <circle cx="3" cy="3" r="1.2" fill="#fff" />
-            </pattern>
-            <pattern id="pattern-cross" width="6" height="6" patternUnits="userSpaceOnUse">
-              <path d="M0 0L6 6M6 0L0 6" stroke="#fff" stroke-width="1" />
-            </pattern>
-          </defs>
-          <line x1="0" :y1="CHART_H" :x2="CHART_W" :y2="CHART_H" stroke="var(--color-text-muted)" stroke-width="1" />
-          <g v-for="bar in bars" :key="bar.day.date" class="chart__day" :data-date="bar.day.date">
-            <title>{{ bar.day.date }}：共 {{ bar.total }} 筆</title>
-            <template v-for="segment in bar.segments" :key="segment.key">
-              <rect
-                class="chart__bar"
-                :x="bar.x"
-                :y="segment.y"
-                :width="bar.width"
-                :height="segment.height"
-                :fill="segment.color"
-              />
-              <rect
-                v-if="segment.pattern && segment.height > 0"
-                :x="bar.x"
-                :y="segment.y"
-                :width="bar.width"
-                :height="segment.height"
-                :fill="`url(#pattern-${segment.pattern})`"
-              />
-            </template>
-            <text
-              v-if="bars.length <= 14 || bars.indexOf(bar) % 5 === 0"
-              :x="bar.x + bar.width / 2"
-              :y="CHART_H + 15"
-              text-anchor="middle"
-              class="chart__tick"
-            >
-              {{ shortDate(bar.day.date) }}
-            </text>
-          </g>
-        </svg>
+        <div ref="chartRef" class="chart__box">
+          <svg
+            class="chart__svg"
+            :width="chartWidth"
+            :height="CHART_HEIGHT"
+            role="img"
+            :aria-label="`近 ${stats.days} 日每日審核結果長條圖`"
+          >
+            <defs>
+              <pattern id="pattern-hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+                <line x1="0" y1="0" x2="0" y2="6" stroke="#fff" stroke-width="2" />
+              </pattern>
+              <pattern id="pattern-dots" width="6" height="6" patternUnits="userSpaceOnUse">
+                <circle cx="3" cy="3" r="1.2" fill="#fff" />
+              </pattern>
+              <pattern id="pattern-cross" width="6" height="6" patternUnits="userSpaceOnUse">
+                <path d="M0 0L6 6M6 0L0 6" stroke="#fff" stroke-width="1" />
+              </pattern>
+            </defs>
+            <g class="chart__axis" aria-hidden="true">
+              <template v-for="tick in yTicks" :key="tick.value">
+                <line
+                  :x1="MARGIN.left"
+                  :y1="tick.y"
+                  :x2="MARGIN.left + plotW"
+                  :y2="tick.y"
+                  :stroke="tick.value === 0 ? 'var(--color-text-muted)' : 'var(--color-background-alt)'"
+                  stroke-width="1"
+                />
+                <text :x="MARGIN.left - 6" :y="tick.y + 4" text-anchor="end" class="chart__tick">
+                  {{ tick.value }}
+                </text>
+              </template>
+            </g>
+            <g v-for="bar in bars" :key="bar.day.date" class="chart__day" :data-date="bar.day.date">
+              <title>{{ bar.day.date }}：共 {{ bar.total }} 筆</title>
+              <template v-for="segment in bar.segments" :key="segment.key">
+                <rect
+                  class="chart__bar"
+                  :x="bar.x"
+                  :y="segment.y"
+                  :width="bar.width"
+                  :height="segment.height"
+                  :fill="segment.color"
+                />
+                <rect
+                  v-if="segment.pattern && segment.height > 0"
+                  :x="bar.x"
+                  :y="segment.y"
+                  :width="bar.width"
+                  :height="segment.height"
+                  :fill="`url(#pattern-${segment.pattern})`"
+                />
+              </template>
+              <text v-if="bar.showTotal" :x="bar.cx" :y="bar.topY - 4" text-anchor="middle" class="chart__total">
+                {{ bar.total }}
+              </text>
+              <text
+                v-if="bar.showTick"
+                :x="bar.cx"
+                :y="CHART_HEIGHT - 8"
+                text-anchor="middle"
+                class="chart__tick"
+              >
+                {{ shortDate(bar.day.date) }}
+              </text>
+            </g>
+          </svg>
+        </div>
         <table class="sr-only">
           <caption>每日審核結果</caption>
           <thead>
@@ -433,18 +483,29 @@ onMounted(load)
   align-items: center;
 }
 
-.chart__svg {
-  display: block;
+.chart__box {
   width: 100%;
-  height: auto;
-  padding: var(--spacing-sm);
   border-radius: var(--radius-md);
   background: var(--color-surface);
 }
 
+.chart__svg {
+  display: block;
+  max-width: 100%;
+}
+
+.chart__tick,
+.chart__total {
+  font-size: 11px;
+}
+
 .chart__tick {
-  font-size: 10px;
   fill: var(--color-text-muted);
+}
+
+.chart__total {
+  font-weight: 600;
+  fill: var(--color-text-secondary);
 }
 
 .overview__tables {
