@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import { RouterView, useRoute, useRouter } from 'vue-router'
 /**
  * NCU-TLDR 課程評價平台 - 主頁面
@@ -7,6 +8,7 @@ import { RouterView, useRoute, useRouter } from 'vue-router'
 import ConfirmDialog from './components/ConfirmDialog.vue'
 import ErrorToast from './components/ErrorToast.vue'
 import NavBar from './components/NavBar.vue'
+import ScheduleBubble from './components/ScheduleBubble.vue'
 import { useErrorStore } from './stores/useErrorStore'
 import { useLoginPromptStore } from './stores/useLoginPromptStore'
 
@@ -15,6 +17,10 @@ const errorStore = useErrorStore()
 const loginPrompt = useLoginPromptStore()
 const router = useRouter()
 const route = useRoute()
+
+/** 登入、註冊與維護頁是獨立流程，不放課表泡泡。 */
+const SCHEDULE_HIDDEN_ROUTES = new Set(['login', 'register', 'maintenance'])
+const showScheduleBubble = computed(() => !SCHEDULE_HIDDEN_ROUTES.has(String(route.name ?? '')))
 
 function goToLogin() {
   loginPrompt.close()
@@ -31,6 +37,9 @@ function goToLogin() {
     <main class="main">
       <RouterView />
     </main>
+
+    <!-- 全站懸浮課表泡泡 -->
+    <ScheduleBubble v-if="showScheduleBubble" />
 
     <!-- 全站錯誤回報視窗 -->
     <ErrorToast
