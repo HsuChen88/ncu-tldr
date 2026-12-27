@@ -1,9 +1,7 @@
 import uuid
-from collections.abc import Callable
+from decimal import Decimal
 
 import pytest
-import pytest_asyncio
-from httpx import AsyncClient
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -13,42 +11,9 @@ from app.models.review import Review
 from app.models.review_moderation_action import ReviewModerationAction
 from app.models.review_moderation_job import ReviewModerationJob
 from app.models.user import User
+from tests.conftest import _login
 
 BASE = "/api/v1/admin"
-
-
-async def _login(client: AsyncClient, verification_token: Callable[[], str]) -> str:
-    email = f"{str(uuid.uuid4().int % 1_000_000_000).zfill(9)}@cc.ncu.edu.tw"
-    resp = await client.post("/api/v1/auth/register", json={"email": email, "password": "pass123", "displayName": "adm"})
-    assert resp.status_code == 200
-    assert (await client.get("/api/v1/auth/verify-email", params={"token": verification_token()})).status_code == 200
-    return email
-
-
-@pytest_asyncio.fixture
-async def admin(client: AsyncClient, db: AsyncSession, verification_token: Callable[[], str]) -> User:
-    email = await _login(client, verification_token)
-    await db.execute(text("UPDATE users SET is_admin = true WHERE email = :e"), {"e": email})
-    await db.commit()
-    return (await db.execute(select(User).where(User.email == email))).scalar_one()
-
-
-@pytest_asyncio.fixture
-async def world(db: AsyncSession) -> dict:
-    """A course, an author, and helpers' raw material."""
-    course = Course(
-        class_no=f"ADM-{uuid.uuid4()}",
-        subject_code="ADM",
-        section="A",
-        teacher_key="",
-        title="Admin course",
-        credit=3,
-        course_type="ELECTIVE",
-    )
-    author = User(email=f"{uuid.uuid4().hex[:8]}@cc.ncu.edu.tw", hashed_password="x", display_name="author", email_verified=True)
-    db.add_all([course, author])
-    await db.commit()
-    return {"course_id": course.id, "author_id": author.id}
 
 
 async def _review(db: AsyncSession, world: dict, status: str = "needs_review", version: int = 1) -> Review:
@@ -126,7 +91,7 @@ class TestReviewList:
         page = (await client.get(f"{BASE}/review-moderation", params={"status": "pending", "limit": 2})).json()
         assert len(page["items"]) == 2
         assert page["total"] >= 3
-        assert (await client.get(f"{BASE}/review-moderation", params={"status": "not_required"})).status_code == 422
+        assert (await client.get(f"{BASE}/review-moderation", params={"status": "bogus"})).status_code == 422
 
 
 class TestDecision:
@@ -257,6 +222,84 @@ class TestDecision:
         assert (
             await client.post(f"{BASE}/review-moderation/{same.id}/decision", json={"status": "pending", "reviewVersion": 1})
         ).status_code == 422
+
+
+class TestEnrichedPayloads:
+    @pytest.mark.asyncio
+    async def test_review_item_and_job_fields(self, client, db, admin, world) -> None:
+        review = await _review(db, world, "needs_review")
+        db.add(
+            ReviewModerationJob(
+                review_id=review.id,
+                review_version=1,
+                idempotency_key=f"review:{review.id}:v1",
+                status="succeeded",
+                outcome="needs_review",
+                attempts=2,
+                duration_ms=1234,
+                prompt_tokens=10,
+                completion_tokens=5,
+                estimated_cost_usd=Decimal("0.001500"),
+            )
+        )
+        await db.commit()
+        body = (await client.get(f"{BASE}/review-moderation", params={"limit": 200})).json()
+        item = next(i for i in body["items"] if i["reviewId"] == review.id)
+        assert item["courseTitle"] == "Admin course"
+        assert item["userDisplayName"] == "author"
+        assert item["createdAt"] and item["updatedAt"]
+        job = item["latestJob"]
+        assert job["createdAt"]
+        assert job["startedAt"] is None
+        assert (job["durationMs"], job["promptTokens"], job["completionTokens"]) == (1234, 10, 5)
+        assert job["estimatedCostUsd"] == pytest.approx(0.0015)
+
+    @pytest.mark.asyncio
+    async def test_not_required_and_course_filters(self, client, db, admin, world) -> None:
+        other = Course(
+            class_no=f"ADM-{uuid.uuid4()}", subject_code="ADM", section="B", teacher_key="", title="Other", credit=3, course_type="ELECTIVE"
+        )
+        db.add(other)
+        await db.commit()
+        mine = await _review(db, world, "not_required")
+        theirs = await _review(db, {**world, "course_id": other.id}, "not_required")
+        body = (
+            await client.get(f"{BASE}/review-moderation", params={"status": "not_required", "courseId": world["course_id"], "limit": 200})
+        ).json()
+        ids = {i["reviewId"] for i in body["items"]}
+        assert mine.id in ids
+        assert theirs.id not in ids
+        assert body["total"] == len(body["items"])
+
+    @pytest.mark.asyncio
+    async def test_list_orders_by_newest_update(self, client, db, admin, world) -> None:
+        old = await _review(db, world, "needs_review")
+        new = await _review(db, world, "needs_review")
+        await db.execute(text("UPDATE reviews SET updated_at = now() - interval '1 day' WHERE id = :i"), {"i": new.id})
+        await db.commit()
+        ids = [i["reviewId"] for i in (await client.get(f"{BASE}/review-moderation", params={"limit": 200})).json()["items"]]
+        assert ids.index(old.id) < ids.index(new.id)
+
+    @pytest.mark.asyncio
+    async def test_suggestion_fields_on_list_and_decision(self, client, db, admin, world) -> None:
+        s = await _suggestion(db, world)
+        body = (await client.get(f"{BASE}/credit-suggestions", params={"limit": 200})).json()
+        item = next(i for i in body["items"] if i["id"] == s.id)
+        assert item["userDisplayName"] == "author"
+        assert item["courseId"] == world["course_id"]
+        assert item["courseTitle"] == "Admin course"
+        assert item["reviewContent"] == "text"
+        resp = (await client.post(f"{BASE}/credit-suggestions/{s.id}/confirm")).json()
+        assert resp["courseTitle"] == "Admin course"
+        assert resp["reviewContent"] == "text"
+
+    @pytest.mark.asyncio
+    async def test_decision_response_has_enriched_fields(self, client, db, admin, world) -> None:
+        review = await _review(db, world, "needs_review")
+        resp = await client.post(f"{BASE}/review-moderation/{review.id}/decision", json={"status": "accepted", "reviewVersion": 1})
+        assert resp.status_code == 200
+        assert resp.json()["courseTitle"] == "Admin course"
+        assert resp.json()["updatedAt"]
 
 
 class TestCreditSuggestions:

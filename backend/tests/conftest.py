@@ -1,17 +1,20 @@
 import os
+import uuid
 from collections.abc import Callable
 from unittest.mock import AsyncMock
 
 import pytest
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy import text
-from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+from sqlalchemy import select, text
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 import app.models  # noqa: F401 — register all ORM models with Base
 from app.db.base import Base
 from app.db.deps import get_db
 from app.deps.arq import get_arq
+from app.models.course import Course
+from app.models.user import User
 from main import app
 
 TEST_DATABASE_URL = os.environ.get(
@@ -103,3 +106,37 @@ async def client(engine, fake_arq: AsyncMock, monkeypatch: pytest.MonkeyPatch) -
         yield ac
     app.dependency_overrides.clear()
     del app.state.arq
+
+
+async def _login(client: AsyncClient, verification_token: Callable[[], str]) -> str:
+    email = f"{str(uuid.uuid4().int % 1_000_000_000).zfill(9)}@cc.ncu.edu.tw"
+    resp = await client.post("/api/v1/auth/register", json={"email": email, "password": "pass123", "displayName": "adm"})
+    assert resp.status_code == 200
+    assert (await client.get("/api/v1/auth/verify-email", params={"token": verification_token()})).status_code == 200
+    return email
+
+
+@pytest_asyncio.fixture
+async def admin(client: AsyncClient, db: AsyncSession, verification_token: Callable[[], str]) -> User:
+    email = await _login(client, verification_token)
+    await db.execute(text("UPDATE users SET is_admin = true WHERE email = :e"), {"e": email})
+    await db.commit()
+    return (await db.execute(select(User).where(User.email == email))).scalar_one()
+
+
+@pytest_asyncio.fixture
+async def world(db: AsyncSession) -> dict:
+    """A course, an author, and helpers' raw material."""
+    course = Course(
+        class_no=f"ADM-{uuid.uuid4()}",
+        subject_code="ADM",
+        section="A",
+        teacher_key="",
+        title="Admin course",
+        credit=3,
+        course_type="ELECTIVE",
+    )
+    author = User(email=f"{uuid.uuid4().hex[:8]}@cc.ncu.edu.tw", hashed_password="x", display_name="author", email_verified=True)
+    db.add_all([course, author])
+    await db.commit()
+    return {"course_id": course.id, "author_id": author.id}
