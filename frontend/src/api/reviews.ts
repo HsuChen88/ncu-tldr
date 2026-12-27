@@ -18,6 +18,7 @@ interface RawReview {
   semester: string | null
   weeklyHours: number | null
   textbook: string | null
+  isCollapsed?: boolean
 }
 
 /**
@@ -54,6 +55,7 @@ function normalizeReview(raw: RawReview): CourseComment {
     weeklyHours: raw.weeklyHours,
     textbook: raw.textbook,
     semester: raw.semester,
+    isCollapsed: raw.isCollapsed ?? false,
   }
 }
 

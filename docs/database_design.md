@@ -127,6 +127,70 @@ erDiagram
         TIMESTAMPTZ deleted_at              "nullable"
         UUID        deleted_by_user_id  FK  "nullable → users.id SET NULL"
         TIMESTAMPTZ created_at              "NOT NULL, default now()"
+        TIMESTAMPTZ updated_at              "NOT NULL, default now()"
+        INT         version                 "NOT NULL, default 1"
+        TEXT        moderation_status       "NOT NULL, default 'not_required'"
+        JSONB       moderation_reasons      "nullable"
+        INT         moderated_version       "nullable"
+        TIMESTAMPTZ moderated_at            "nullable"
+    }
+
+    review_moderation_jobs {
+        BIGINT      id                  PK  "identity"
+        INT         review_id           FK  "NOT NULL → reviews.id CASCADE"
+        INT         review_version          "NOT NULL"
+        TEXT        status                  "NOT NULL, default 'pending'"
+        INT         attempts                "NOT NULL, default 0"
+        INT         max_attempts            "NOT NULL, default 3"
+        TEXT        idempotency_key         "NOT NULL, unique"
+        TEXT        input_hash              "nullable"
+        TEXT        model_version           "nullable"
+        TEXT        question_set_version    "nullable"
+        TEXT        rule_version            "nullable"
+        JSONB       judgments               "nullable"
+        TEXT        outcome                 "nullable"
+        JSONB       reasons                 "nullable"
+        TEXT        error_code              "nullable"
+        INT         prompt_tokens           "nullable"
+        INT         completion_tokens       "nullable"
+        NUMERIC     estimated_cost_usd      "nullable, (12,6)"
+        INT         duration_ms             "nullable"
+        TIMESTAMPTZ enqueued_at             "nullable"
+        TIMESTAMPTZ next_attempt_at         "nullable"
+        TIMESTAMPTZ started_at              "nullable"
+        TIMESTAMPTZ finished_at             "nullable"
+        TIMESTAMPTZ created_at              "NOT NULL, default now()"
+        TIMESTAMPTZ updated_at              "NOT NULL, default now()"
+    }
+
+    review_moderation_actions {
+        BIGINT      id                  PK  "identity"
+        INT         review_id           FK  "NOT NULL → reviews.id CASCADE"
+        INT         review_version          "NOT NULL"
+        BIGINT      job_id              FK  "nullable → review_moderation_jobs.id SET NULL"
+        UUID        actor_user_id       FK  "nullable → users.id SET NULL"
+        TEXT        from_status             "NOT NULL"
+        TEXT        to_status               "NOT NULL"
+        TEXT        note                    "nullable"
+        TIMESTAMPTZ created_at              "NOT NULL, default now()"
+    }
+
+    credit_adjustment_suggestions {
+        BIGINT      id                  PK  "identity"
+        UUID        user_id             FK  "NOT NULL → users.id CASCADE"
+        INT         review_id           FK  "NOT NULL → reviews.id CASCADE"
+        INT         review_version          "NOT NULL"
+        BIGINT      job_id              FK  "nullable → review_moderation_jobs.id SET NULL"
+        JSONB       reason_codes            "NOT NULL"
+        TEXT        status                  "NOT NULL, default 'suggested'"
+        UUID        decided_by_user_id  FK  "nullable → users.id SET NULL"
+        TIMESTAMPTZ decided_at              "nullable"
+        TEXT        decision_note           "nullable"
+        UUID        revoked_by_user_id  FK  "nullable → users.id SET NULL"
+        TIMESTAMPTZ revoked_at              "nullable"
+        TEXT        revoke_reason           "nullable"
+        TIMESTAMPTZ created_at              "NOT NULL, default now()"
+        TIMESTAMPTZ updated_at              "NOT NULL, default now()"
     }
 
     comments {
@@ -252,6 +316,12 @@ erDiagram
     courses                 ||--o{ wishlist                    : "saved by"
 
     reviews                 ||--o{ review_reactions            : "receives"
+    reviews                 ||--o{ review_moderation_jobs      : "moderated by"
+    reviews                 ||--o{ review_moderation_actions   : "audited by"
+    reviews                 ||--o{ credit_adjustment_suggestions : "may trigger"
+    review_moderation_jobs  |o--o{ review_moderation_actions   : "referenced by"
+    review_moderation_jobs  |o--o{ credit_adjustment_suggestions : "referenced by"
+    users                   ||--o{ credit_adjustment_suggestions : "subject of"
     comments                ||--o{ comment_reactions           : "receives"
     comments                |o--o{ comments                    : "replies to (parent_id)"
 ```
@@ -265,6 +335,33 @@ erDiagram
 `reviews.semester` stores the student's course term. The API derives each review's
 display title as `[semester] courses.title`; it is not stored on the review. A
 course rename therefore updates the displayed name for existing reviews.
+
+### Review moderation tables
+
+Design rules live in `docs/ai_review_trust_design.md`. `reviews.moderation_status` is one of
+`pending`, `accepted`, `collapsed`, `needs_review`, `not_required` (a `CHECK`, not a PostgreSQL
+enum). `reviews.version` starts at 1 and increases on every edit; `moderated_version` records
+which version the current non-pending status was decided for, so a result for an older version
+never counts as a decision for the current one. `moderation_reasons` holds the reason codes of
+the current disposition. Migration v39 backfilled existing reviews: non-blank `content` →
+`pending` (no job created), blank or NULL `content` → `not_required` with
+`moderated_version = version`.
+
+Course rating averages and `review_count` cover non-deleted reviews whose `moderation_status`
+is not `collapsed`; collapsed reviews are still listed but do not count. Summary input is
+limited to `accepted` reviews with `moderated_version = version`.
+
+`review_moderation_jobs` is the source of truth for AI moderation runs; Redis only carries the
+job id. One job exists per review version: `idempotency_key` is `review:<review_id>:v<version>`
+and is unique. `status` is `pending | running | succeeded | failed | superseded`; `outcome` is
+`accepted | collapsed | needs_review`. `error_code` stores a stable code only, never provider
+text or review text. `enqueued_at IS NULL` on a `pending` row means it still needs enqueueing.
+
+`review_moderation_actions` is the audit trail of manual decisions (`from_status` →
+`to_status`, optional `note`). `credit_adjustment_suggestions` holds proposed account-credit
+penalties (`suggested | confirmed | rejected | revoked`); a suggestion has no effect until a
+human confirms it. The partial unique index `uq_credit_suggestions_review_active` allows at
+most one `suggested` or `confirmed` row per review, so a review can never carry two penalties.
 
 ### `system_maintenance` Table
 
@@ -301,6 +398,12 @@ Reaction values in `review_reactions.reaction` and `comment_reactions.reaction` 
 | `courses` | `uq_courses_class_no_teacher_key` | `class_no`, `teacher_key` (unique) |
 | `courses` | `idx_courses_subject_code` | `subject_code` |
 | `reviews` | `idx_reviews_course_id_is_deleted` | `course_id`, `is_deleted` |
+| `review_moderation_jobs` | `uq_review_moderation_jobs_idempotency_key` | `idempotency_key` (unique) |
+| `review_moderation_jobs` | `idx_review_moderation_jobs_review_id` | `review_id` |
+| `review_moderation_jobs` | `idx_review_moderation_jobs_status` | `status`, `next_attempt_at` |
+| `review_moderation_actions` | `idx_review_moderation_actions_review_id` | `review_id` |
+| `credit_adjustment_suggestions` | `uq_credit_suggestions_review_active` | `review_id` (unique, partial: `status IN ('suggested', 'confirmed')`) |
+| `credit_adjustment_suggestions` | `idx_credit_suggestions_user_id` | `user_id` |
 | `comments` | `idx_comments_course_id_is_deleted` | `course_id`, `is_deleted` |
 | `refresh_tokens` | `idx_refresh_tokens_token_hash` | `token_hash` (unique) |
 | `course_times` | `idx_course_times_lookup` | `day`, `period` |
@@ -416,6 +519,10 @@ listing, threading, ownership, and vote lookup.
 | `courses` → child tables (`reviews`, `comments`, `course_teachers`, …) | `CASCADE` |
 | `users` → `reviews.user_id` | `SET NULL` (review is preserved, author anonymised) |
 | `users` → `comments.user_id` | `SET NULL` |
+| `reviews` → `review_moderation_jobs`, `review_moderation_actions`, `credit_adjustment_suggestions` | `CASCADE` |
+| `review_moderation_jobs` → `review_moderation_actions.job_id`, `credit_adjustment_suggestions.job_id` | `SET NULL` |
+| `users` → `credit_adjustment_suggestions.user_id` | `CASCADE` |
+| `users` → `review_moderation_actions.actor_user_id`, `credit_adjustment_suggestions.decided_by_user_id` / `revoked_by_user_id` | `SET NULL` |
 | `users` → `posts.user_id` | `SET NULL` (article is preserved) |
 | `posts` → `post_comments` | `CASCADE` |
 | `post_comments` → `post_comment_reactions` | `CASCADE` |

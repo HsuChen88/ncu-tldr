@@ -1,3 +1,4 @@
+import os
 from collections.abc import Callable
 from unittest.mock import AsyncMock
 
@@ -13,7 +14,10 @@ from app.db.deps import get_db
 from app.deps.arq import get_arq
 from main import app
 
-TEST_DATABASE_URL = "postgresql+asyncpg://postgres:postgres@127.0.0.1:5432/ncu_tldr_test"
+TEST_DATABASE_URL = os.environ.get(
+    "TEST_DATABASE_URL",
+    "postgresql+asyncpg://postgres:postgres@127.0.0.1:5432/ncu_tldr_test",
+)
 
 EMAIL_TASK_NAME = "send_verification_email_task"
 

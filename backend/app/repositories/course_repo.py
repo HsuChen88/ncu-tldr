@@ -16,6 +16,7 @@ logger = logging.getLogger(__name__)
 
 class CourseRepository:
     def _ratings_subquery(self):
+        # Collapsed reviews are shown but do not count toward ratings or review_count.
         return (
             select(
                 Review.course_id,
@@ -25,7 +26,7 @@ class CourseRepository:
                 func.avg(Review.teacher_style).label("avg_teacher_style"),
                 func.count(Review.id).label("review_count"),
             )
-            .where(Review.is_deleted == False)  # noqa: E712
+            .where(Review.is_deleted == False, Review.moderation_status != "collapsed")  # noqa: E712
             .group_by(Review.course_id)
             .subquery()
         )
@@ -135,6 +136,7 @@ class CourseRepository:
             select(func.count(Review.id)).where(
                 Review.course_id == course_id,
                 Review.is_deleted == False,  # noqa: E712
+                Review.moderation_status != "collapsed",
             )
         )
         return result.scalar_one()
@@ -150,6 +152,7 @@ class CourseRepository:
             ).where(
                 Review.course_id == course_id,
                 Review.is_deleted == False,  # noqa: E712
+                Review.moderation_status != "collapsed",
             )
         )
         row = result.first()

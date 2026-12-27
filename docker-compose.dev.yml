@@ -117,3 +117,31 @@ services:
         - action: sync
           path: ./backend/worker.py
           target: /app/worker.py
+
+  ai-worker:
+    container_name: ncu-tldr-dev-ai-worker
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+      target: dev
+    # Defined only in the dev overlay (the prod rollout is pending), so it needs its own env_file.
+    env_file:
+      - ./.env
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    command: ["uv", "run", "arq", "ai_worker.AiWorkerSettings"]
+    develop:
+      watch:
+        - action: rebuild
+          path: ./backend/pyproject.toml
+        - action: rebuild
+          path: ./backend/uv.lock
+        - action: sync
+          path: ./backend/app/
+          target: /app/app/
+        - action: sync
+          path: ./backend/ai_worker.py
+          target: /app/ai_worker.py

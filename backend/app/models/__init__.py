@@ -7,6 +7,7 @@ from app.models.course_department import CourseDepartment
 from app.models.course_sync_run import CourseSyncRun
 from app.models.course_teacher import CourseTeacher
 from app.models.course_time import CourseTime
+from app.models.credit_adjustment_suggestion import CreditAdjustmentSuggestion
 from app.models.department import Department
 from app.models.email_verification_token import EmailVerificationToken
 from app.models.error_report import ErrorReport
@@ -16,6 +17,8 @@ from app.models.post_comment import PostComment
 from app.models.post_comment_reaction import PostCommentReaction
 from app.models.refresh_token import RefreshToken
 from app.models.review import Review
+from app.models.review_moderation_action import ReviewModerationAction
+from app.models.review_moderation_job import ReviewModerationJob
 from app.models.review_reaction import ReviewReaction
 from app.models.system_maintenance import SystemMaintenance
 from app.models.teacher import Teacher
@@ -34,6 +37,7 @@ __all__ = [
     "CourseSyncRun",
     "CourseTeacher",
     "CourseTime",
+    "CreditAdjustmentSuggestion",
     "Department",
     "Metadata",
     "Post",
@@ -41,6 +45,8 @@ __all__ = [
     "PostCommentReaction",
     "RefreshToken",
     "Review",
+    "ReviewModerationAction",
+    "ReviewModerationJob",
     "ReviewReaction",
     "SystemMaintenance",
     "Teacher",
