@@ -1,5 +1,3 @@
-import pytest
-
 from app.services.jev.rules import Outcome, decide
 from app.services.jev.types import Answer, JevJudgments, Judgment
 
@@ -41,42 +39,29 @@ def test_irrelevant_or_ad_wins_over_other_flags() -> None:
     assert d.reasons == ["irrelevant_or_ad"]
 
 
-@pytest.mark.parametrize(
-    ("kwargs", "reasons"),
-    [
-        ({"q1": (N, 0.9)}, ["flag:no_substance"]),
-        ({"q3": (Y, 0.9), "q2": (N, 0.9)}, ["flag:emotion_only"]),
-        ({"q5": (Y, 0.9)}, ["flag:contradicts_same_semester"]),
-    ],
-)
-def test_former_collapse_reasons_need_review(kwargs: dict, reasons: list[str]) -> None:
-    d = decide(make(**kwargs), T)
+def test_q1_to_q3_do_not_affect_outcome() -> None:
+    for kwargs in (
+        {"q1": (N, 0.9)},
+        {"q2": (N, 0.9), "q3": (Y, 0.9)},
+        {"q1": (N, 1), "q2": (N, 1), "q3": (Y, 1)},
+        {"q1": (U, 0.0), "q2": (U, 0.0), "q3": (U, 0.0)},
+    ):
+        d = decide(make(**kwargs), T)
+        assert d.outcome is Outcome.ACCEPTED
+        assert d.reasons == ["accepted"]
+        assert d.suggest_credit_penalty is False
+
+
+def test_confident_contradiction_flags_review() -> None:
+    d = decide(make(q5=(Y, 0.9)), T)
     assert d.outcome is Outcome.NEEDS_REVIEW
-    assert [r for r in d.reasons if r.startswith("flag:")] == reasons
+    assert d.reasons == ["flag:contradicts_same_semester"]
     assert d.suggest_credit_penalty is False
 
 
-def test_flags_listed_before_uncertain_blockers() -> None:
-    d = decide(make(q1=(N, 1), q2=(N, 1), q3=(Y, 1), q5=(Y, 1)), T)
-    assert d.outcome is Outcome.NEEDS_REVIEW
-    assert d.reasons == [
-        "flag:no_substance",
-        "flag:emotion_only",
-        "flag:contradicts_same_semester",
-        "uncertain:comprehensible_substantive",
-        "uncertain:course_related_info",
-        "uncertain:emotion_only",
-        "uncertain:contradicts_same_semester",
-    ]
-
-
-def test_short_but_specific_accepted() -> None:
-    assert decide(make(q1=(Y, 0.9), q2=(Y, 0.9)), T).outcome is Outcome.ACCEPTED
-
-
-def test_strong_emotion_with_course_info_accepted() -> None:
-    assert decide(make(q3=(N, 0.9), q2=(Y, 0.9)), T).outcome is Outcome.ACCEPTED
-    assert decide(make(q3=(Y, 0.3), q2=(Y, 0.9)), T).outcome is Outcome.ACCEPTED
+def test_contradiction_beats_confident_not_irrelevant_only() -> None:
+    d = decide(make(q1=(N, 1), q5=(Y, 1)), T)
+    assert d.reasons == ["flag:contradicts_same_semester"]
 
 
 def test_q5_unknown_never_collapses_or_blocks() -> None:
@@ -103,24 +88,20 @@ def test_q5_low_confidence_no_does_not_block() -> None:
 def test_confidence_at_threshold_is_confident() -> None:
     assert decide(make(q4=(Y, T)), T).outcome is Outcome.COLLAPSED
     assert decide(make(q4=(Y, T - 0.01)), T).outcome is Outcome.NEEDS_REVIEW
+    assert decide(make(q4=(N, T)), T).outcome is Outcome.ACCEPTED
 
 
-def test_inconsistent_q3_yes_with_q2_yes_needs_review() -> None:
-    d = decide(make(q3=(Y, 0.9), q2=(Y, 0.9)), T)
-    assert d.outcome is Outcome.NEEDS_REVIEW
-    assert d.reasons == ["uncertain:emotion_only"]
+def test_uncertain_irrelevance_needs_review() -> None:
+    for q4 in ((U, 0.0), (N, 0.5), (Y, 0.5)):
+        d = decide(make(q4=q4), T)
+        assert d.outcome is Outcome.NEEDS_REVIEW
+        assert d.reasons == ["uncertain:irrelevant_or_ad"]
+        assert d.suggest_credit_penalty is False
 
 
-def test_all_unknown_lists_blockers() -> None:
-    u = (U, 0.0)
-    d = decide(make(q1=u, q2=u, q3=u, q4=u, q5=u), T)
-    assert d.outcome is Outcome.NEEDS_REVIEW
-    assert d.reasons == [
-        "uncertain:comprehensible_substantive",
-        "uncertain:course_related_info",
-        "uncertain:irrelevant_or_ad",
-    ]
-    assert d.suggest_credit_penalty is False
+def test_contradiction_checked_before_uncertain_irrelevance() -> None:
+    d = decide(make(q4=(U, 0.0), q5=(Y, 0.5)), T)
+    assert d.reasons == ["uncertain:contradicts_same_semester"]
 
 
 def test_penalty_only_for_collapsed() -> None:
