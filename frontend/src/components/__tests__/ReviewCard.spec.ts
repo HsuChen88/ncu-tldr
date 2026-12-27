@@ -219,4 +219,24 @@ describe('reviewCard', () => {
     const [, dislikeBtn] = wrapper.findAll('.rc__vote-btn')
     expect(dislikeBtn?.classes()).toContain('rc__vote-btn--active')
   })
+
+  it('hides a collapsed review behind a notice until the reader expands it', async () => {
+    const wrapper = mountCard({ ...mockReview, isCollapsed: true }, 1)
+    expect(wrapper.find('.rc__collapsed-notice').exists()).toBe(true)
+    expect(wrapper.text()).not.toContain('收穫滿滿')
+    expect(wrapper.find('.rc__ratings').exists()).toBe(false)
+
+    await wrapper.get('.rc__expand-btn').trigger('click')
+    expect(wrapper.text()).toContain('收穫滿滿')
+    expect(wrapper.get('.rc__expand-btn').attributes('aria-expanded')).toBe('true')
+
+    await wrapper.get('.rc__expand-btn').trigger('click')
+    expect(wrapper.text()).not.toContain('收穫滿滿')
+  })
+
+  it('shows a normal review without the collapse notice', () => {
+    const wrapper = mountCard(mockReview, 1)
+    expect(wrapper.find('.rc__collapsed-notice').exists()).toBe(false)
+    expect(wrapper.text()).toContain('收穫滿滿')
+  })
 })

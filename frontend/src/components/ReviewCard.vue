@@ -91,6 +91,9 @@ const extraEntries = computed(() => {
   return items
 })
 
+const expanded = ref(false)
+const folded = computed(() => props.review.isCollapsed === true && !expanded.value)
+
 const formattedDate = computed(() => {
   const d = new Date(props.review.date)
   if (Number.isNaN(d.getTime()))
@@ -103,35 +106,48 @@ const formattedDate = computed(() => {
 </script>
 
 <template>
-  <article class="rc">
+  <article class="rc" :class="{ 'rc--collapsed': review.isCollapsed }">
     <div class="rc__header">
       <h4 class="rc__title">
         {{ review.title }}
       </h4>
       <span class="rc__date">{{ formattedDate }}</span>
     </div>
-    <div v-if="ratingEntries.length" class="rc__ratings">
-      <div
-        v-for="entry in ratingEntries"
-        :key="entry.label"
-        class="rc__rating-badge"
+    <div v-if="review.isCollapsed" class="rc__collapsed-notice">
+      <span>此評價可能與課程無關或含廣告，已收合，評分不計入課程總評。</span>
+      <button
+        type="button"
+        class="rc__expand-btn"
+        :aria-expanded="expanded"
+        @click="expanded = !expanded"
       >
-        <StarRating :rating="entry.value" :label="entry.label" size="sm" />
-        <span>{{ entry.value }}</span>
+        {{ expanded ? '收起' : '展開' }}
+      </button>
+    </div>
+    <template v-if="!folded">
+      <div v-if="ratingEntries.length" class="rc__ratings">
+        <div
+          v-for="entry in ratingEntries"
+          :key="entry.label"
+          class="rc__rating-badge"
+        >
+          <StarRating :rating="entry.value" :label="entry.label" size="sm" />
+          <span>{{ entry.value }}</span>
+        </div>
       </div>
-    </div>
-    <div v-if="extraEntries.length" class="rc__extras">
-      <span
-        v-for="entry in extraEntries"
-        :key="entry.text"
-        class="rc__extra-badge"
-      >
-        {{ entry.icon }} {{ entry.text }}
-      </span>
-    </div>
-    <p v-if="review.content" class="rc__content">
-      {{ review.content }}
-    </p>
+      <div v-if="extraEntries.length" class="rc__extras">
+        <span
+          v-for="entry in extraEntries"
+          :key="entry.text"
+          class="rc__extra-badge"
+        >
+          {{ entry.icon }} {{ entry.text }}
+        </span>
+      </div>
+      <p v-if="review.content" class="rc__content">
+        {{ review.content }}
+      </p>
+    </template>
     <div class="rc__footer">
       <div class="rc__votes">
         <template v-if="courseId !== undefined">
@@ -179,6 +195,39 @@ const formattedDate = computed(() => {
   padding: var(--spacing-lg);
   box-shadow: var(--shadow-sm);
   border: 1px solid rgba(0, 0, 0, 0.04);
+}
+
+.rc--collapsed {
+  background: var(--color-background-alt);
+  box-shadow: none;
+  border-style: dashed;
+  border-color: rgba(0, 0, 0, 0.12);
+}
+
+.rc__collapsed-notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-sm);
+  margin-bottom: var(--spacing-sm);
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+}
+
+.rc__expand-btn {
+  flex-shrink: 0;
+  padding: 2px 10px;
+  border-radius: var(--radius-full);
+  border: 1px solid var(--color-accent-primary);
+  color: var(--color-accent-primary);
+  background: transparent;
+  font-size: var(--font-size-xs);
+  transition: all var(--transition-fast);
+}
+
+.rc__expand-btn:hover {
+  background: var(--color-accent-primary);
+  color: white;
 }
 
 .rc__header {

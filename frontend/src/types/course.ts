@@ -94,6 +94,8 @@ export interface CourseComment {
   textbook?: string | null
   /** 評價所屬的修課學期，格式 `<民國年>-<1|2>`（e.g. 114-1）；舊資料可能為 null */
   semester?: string | null
+  /** AI 審核判定為無關內容或廣告而預設收合；評分不計入課程總評 */
+  isCollapsed?: boolean
 }
 
 export interface CommentTreeNode {
