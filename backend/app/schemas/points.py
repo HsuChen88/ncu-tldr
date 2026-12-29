@@ -4,7 +4,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
-PointReasonCode = Literal["review_base", "review_specific", "first_writer"]
+PointReasonCode = Literal["review_base", "review_specific", "first_writer", "shop_purchase"]
 
 
 class PointEntryOut(BaseModel):

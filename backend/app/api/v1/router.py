@@ -12,6 +12,7 @@ from app.api.v1.endpoints import (
     error_reports,
     maintenance,
     reviews,
+    shop,
     wishlist,
 )
 
@@ -26,6 +27,7 @@ api_router.include_router(courses.router, prefix="/courses", tags=["courses"])
 api_router.include_router(reviews.router, prefix="/courses", tags=["reviews"])
 api_router.include_router(comments.router, prefix="/courses", tags=["comments"])
 api_router.include_router(wishlist.router, prefix="/wishlist", tags=["wishlist"])
+api_router.include_router(shop.router, prefix="/shop", tags=["shop"])
 api_router.include_router(error_reports.router, prefix="/error-reports", tags=["error-reports"])
 api_router.include_router(maintenance.router, prefix="/maintenance", tags=["maintenance"])
 

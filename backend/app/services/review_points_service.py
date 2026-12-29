@@ -12,7 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.config import get_settings
-from app.models.point_ledger_entry import PointLedgerEntry
+from app.models.point_ledger_entry import REVIEW_REASON_CODES, PointLedgerEntry
 from app.models.review import Review
 from app.repositories.point_ledger_repo import point_ledger_repo as repo
 from app.schemas.points import AdminPointEntryOut, AdminPointEntryPage, MyPointsOut, PointEntryOut
@@ -144,8 +144,8 @@ async def admin_revoke_entry(db: AsyncSession, entry_id: int, *, admin_id: uuid.
     entry = await repo.get_for_update(db, entry_id)
     if entry is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Ledger entry {entry_id} not found")
-    if entry.reverses_entry_id is not None:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Only a grant can be revoked")
+    if entry.reverses_entry_id is not None or entry.reason_code not in REVIEW_REASON_CODES:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Only a review points grant can be revoked")
     if await repo.is_reversed(db, entry_id):
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Grant is already revoked")
     reversal = await repo.add(db, _reversal(entry, source="admin", note=reason, actor=admin_id))
