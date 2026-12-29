@@ -31,11 +31,11 @@ describe('router', () => {
     expect(wishlistRoute?.meta.requiresAuth).toBeUndefined()
   })
 
-  it('keeps home and course detail public while protecting the forum', () => {
+  it('keeps home and course detail public while disabling the forum', () => {
     expect(router.getRoutes().find(r => r.name === 'home')?.meta.requiresAuth).toBeUndefined()
     expect(router.getRoutes().find(r => r.name === 'course-detail')?.meta.requiresAuth).toBeUndefined()
-    expect(router.getRoutes().find(r => r.name === 'posts')?.meta.requiresAuth).toBe(true)
-    expect(router.getRoutes().find(r => r.name === 'post-detail')?.meta.requiresAuth).toBe(true)
+    expect(router.getRoutes().find(r => r.name === 'posts')?.redirect).toEqual({ name: 'home' })
+    expect(router.getRoutes().find(r => r.name === 'post-detail')?.redirect).toEqual({ name: 'home' })
   })
 
   it('allows a guest to navigate between home and course detail', async () => {
@@ -46,8 +46,11 @@ describe('router', () => {
       await router.push('/course/1')
       expect(router.currentRoute.value.name).toBe('course-detail')
       await router.push('/posts')
-      expect(router.currentRoute.value.name).toBe('login')
-      expect(router.currentRoute.value.query.redirect).toBe('/posts')
+      expect(router.currentRoute.value.name).toBe('home')
+      await router.push('/posts/new')
+      expect(router.currentRoute.value.name).toBe('home')
+      await router.push('/posts/1')
+      expect(router.currentRoute.value.name).toBe('home')
     }
     finally {
       auth.isLoggedIn = true
