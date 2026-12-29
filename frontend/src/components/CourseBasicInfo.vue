@@ -74,6 +74,10 @@ function localizeCourseType(type: string | null | undefined): string {
         <span class="basic-info__value">{{ course.teacher ?? '—' }}</span>
       </div>
       <div class="basic-info__card">
+        <span class="basic-info__label">最後開課學期：</span>
+        <span class="basic-info__value">{{ course.semester || '尚無資料' }}</span>
+      </div>
+      <div class="basic-info__card">
         <span class="basic-info__label">上課時間：</span>
         <span class="basic-info__value">{{ formattedTime }}</span>
       </div>
