@@ -4,6 +4,7 @@ from fastapi import APIRouter
 
 from app.api.v1.endpoints import (
     admin,
+    admin_credit,
     admin_moderation,
     admin_points,
     auth,
@@ -20,6 +21,7 @@ api_router = APIRouter(prefix="/v1")
 logger = logging.getLogger(__name__)
 
 api_router.include_router(admin.router, prefix="/admin", tags=["admin"])
+api_router.include_router(admin_credit.router, prefix="/admin", tags=["admin"])
 api_router.include_router(admin_moderation.router, prefix="/admin", tags=["admin"])
 api_router.include_router(admin_points.router, prefix="/admin", tags=["admin"])
 api_router.include_router(auth.router, prefix="/auth", tags=["auth"])
