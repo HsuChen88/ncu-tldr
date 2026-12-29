@@ -29,6 +29,14 @@ vi.mock('@/components/admin/PointsLedgerPanel.vue', () => ({
     template: '<div data-panel="points">{{ userId }}<button data-clear @click="$emit(\'update:userId\', undefined)"></button></div>',
   },
 }))
+vi.mock('@/components/admin/CreditScorePanel.vue', () => ({
+  default: {
+    name: 'CreditScorePanel',
+    props: ['userId'],
+    emits: ['update:userId'],
+    template: '<div data-panel="scores">{{ userId }}<button data-pick @click="$emit(\'update:userId\', \'u-2\')"></button></div>',
+  },
+}))
 vi.mock('@/components/admin/ErrorReportsPanel.vue', () => ({
   default: { name: 'ErrorReportsPanel', template: '<div data-panel="errors" />' },
 }))
@@ -67,6 +75,7 @@ describe('adminConsoleView', () => {
   it.each([
     ['reviews', 'reviews'],
     ['credits', 'credits'],
+    ['scores', 'scores'],
     ['points', 'points'],
     ['errors', 'errors'],
     ['maintenance', 'maintenance'],
@@ -123,5 +132,13 @@ describe('adminConsoleView', () => {
     await wrapper.get('[data-clear]').trigger('click')
     await flushPromises()
     expect(router.currentRoute.value.query).toEqual({ tab: 'points' })
+  })
+
+  it('keeps the selected user of the credit score tab in the query', async () => {
+    const { wrapper, router } = await mountAt('/admin-console?tab=scores')
+    await wrapper.get('[data-pick]').trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.query).toEqual({ tab: 'scores', user: 'u-2' })
+    expect(wrapper.get('[data-panel="scores"]').text()).toContain('u-2')
   })
 })

@@ -2,6 +2,7 @@
 import type { CreditSuggestionStatus, ReviewStatus } from '@/api/adminModeration'
 import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import CreditScorePanel from '@/components/admin/CreditScorePanel.vue'
 import CreditSuggestionsPanel from '@/components/admin/CreditSuggestionsPanel.vue'
 import ErrorReportsPanel from '@/components/admin/ErrorReportsPanel.vue'
 import MaintenancePanel from '@/components/admin/MaintenancePanel.vue'
@@ -13,6 +14,7 @@ const TABS = [
   { id: 'overview', label: '總覽' },
   { id: 'reviews', label: '評論審查' },
   { id: 'credits', label: '扣分建議' },
+  { id: 'scores', label: '信用分數' },
   { id: 'points', label: '積分帳本' },
   { id: 'errors', label: '錯誤回報' },
   { id: 'maintenance', label: '維護模式' },
@@ -47,7 +49,7 @@ const creditStatus = computed<CreditSuggestionStatus>(() => {
   return requested && CREDIT_STATUSES.includes(requested) ? requested : 'suggested'
 })
 
-const pointsUser = computed(() => queryString(route.query.user))
+const selectedUser = computed(() => queryString(route.query.user))
 
 function goTo(tab: TabId, status?: string, user?: string): void {
   const query: Record<string, string> = {}
@@ -128,9 +130,14 @@ function openFromOverview(tab: 'reviews' | 'credits', status: string): void {
         @update:status="goTo('credits', $event)"
         @open-user="goTo('points', undefined, $event)"
       />
+      <CreditScorePanel
+        v-else-if="activeTab === 'scores'"
+        :user-id="selectedUser"
+        @update:user-id="goTo('scores', undefined, $event)"
+      />
       <PointsLedgerPanel
         v-else-if="activeTab === 'points'"
-        :user-id="pointsUser"
+        :user-id="selectedUser"
         @update:user-id="goTo('points', undefined, $event)"
       />
       <ErrorReportsPanel v-else-if="activeTab === 'errors'" />
