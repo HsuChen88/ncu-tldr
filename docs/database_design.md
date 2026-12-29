@@ -193,6 +193,21 @@ erDiagram
         TIMESTAMPTZ updated_at              "NOT NULL, default now()"
     }
 
+    point_ledger_entries {
+        BIGINT      id                  PK  "identity"
+        UUID        user_id             FK  "NOT NULL → users.id CASCADE"
+        INT         amount                  "NOT NULL, <> 0"
+        TEXT        reason_code             "NOT NULL"
+        INT         review_id           FK  "nullable → reviews.id SET NULL"
+        INT         review_version          "nullable"
+        INT         course_id           FK  "nullable → courses.id SET NULL"
+        BIGINT      reverses_entry_id   FK  "nullable, unique → point_ledger_entries.id"
+        TEXT        revoke_source           "nullable"
+        TEXT        note                    "nullable"
+        UUID        created_by_user_id  FK  "nullable → users.id SET NULL"
+        TIMESTAMPTZ created_at              "NOT NULL, default now()"
+    }
+
     comments {
         INT         id                  PK  "autoincrement"
         INT         course_id           FK  "NOT NULL → courses.id CASCADE"
@@ -322,6 +337,9 @@ erDiagram
     review_moderation_jobs  |o--o{ review_moderation_actions   : "referenced by"
     review_moderation_jobs  |o--o{ credit_adjustment_suggestions : "referenced by"
     users                   ||--o{ credit_adjustment_suggestions : "subject of"
+    users                   ||--o{ point_ledger_entries        : "earns"
+    reviews                 |o--o{ point_ledger_entries        : "rewarded by"
+    point_ledger_entries    |o--o| point_ledger_entries        : "reverses"
     comments                ||--o{ comment_reactions           : "receives"
     comments                |o--o{ comments                    : "replies to (parent_id)"
 ```
@@ -362,6 +380,19 @@ text or review text. `enqueued_at IS NULL` on a `pending` row means it still nee
 penalties (`suggested | confirmed | rejected | revoked`); a suggestion has no effect until a
 human confirms it. The partial unique index `uq_credit_suggestions_review_active` allows at
 most one `suggested` or `confirmed` row per review, so a review can never carry two penalties.
+The account credit score is not stored: it is `credit_score_initial` minus
+`credit_score_penalty` per `confirmed` suggestion, floored at 0.
+
+### `point_ledger_entries` Table
+
+Append-only review points ledger (rules in `docs/ai_review_trust_design.md`). A user's balance is
+the sum of `amount`. `reason_code` is `review_base | review_specific | first_writer`. A grant has a
+positive `amount` and NULL `reverses_entry_id` / `revoke_source`; a revocation is a new row with
+the negated amount, `reverses_entry_id` pointing at the grant, and `revoke_source` `system` or
+`admin`. Rows are never updated; the unique `reverses_entry_id` index lets a grant be reversed at
+most once. A grant is live when no row reverses it. Granting a review's points takes the review row
+lock; granting `first_writer` also takes a transaction advisory lock on the course so a course has
+at most one live `first_writer` grant.
 
 ### `system_maintenance` Table
 
@@ -404,6 +435,10 @@ Reaction values in `review_reactions.reaction` and `comment_reactions.reaction` 
 | `review_moderation_actions` | `idx_review_moderation_actions_review_id` | `review_id` |
 | `credit_adjustment_suggestions` | `uq_credit_suggestions_review_active` | `review_id` (unique, partial: `status IN ('suggested', 'confirmed')`) |
 | `credit_adjustment_suggestions` | `idx_credit_suggestions_user_id` | `user_id` |
+| `point_ledger_entries` | `uq_point_ledger_entries_reverses` | `reverses_entry_id` (unique) |
+| `point_ledger_entries` | `idx_point_ledger_entries_user_id` | `user_id`, `created_at` |
+| `point_ledger_entries` | `idx_point_ledger_entries_review_id` | `review_id` |
+| `point_ledger_entries` | `idx_point_ledger_entries_course_reason` | `course_id`, `reason_code` |
 | `comments` | `idx_comments_course_id_is_deleted` | `course_id`, `is_deleted` |
 | `refresh_tokens` | `idx_refresh_tokens_token_hash` | `token_hash` (unique) |
 | `course_times` | `idx_course_times_lookup` | `day`, `period` |
@@ -522,6 +557,8 @@ listing, threading, ownership, and vote lookup.
 | `reviews` → `review_moderation_jobs`, `review_moderation_actions`, `credit_adjustment_suggestions` | `CASCADE` |
 | `review_moderation_jobs` → `review_moderation_actions.job_id`, `credit_adjustment_suggestions.job_id` | `SET NULL` |
 | `users` → `credit_adjustment_suggestions.user_id` | `CASCADE` |
+| `users` → `point_ledger_entries.user_id` | `CASCADE`; `created_by_user_id` → `SET NULL` |
+| `reviews`, `courses` → `point_ledger_entries.review_id` / `course_id` | `SET NULL` (ledger rows are kept) |
 | `users` → `review_moderation_actions.actor_user_id`, `credit_adjustment_suggestions.decided_by_user_id` / `revoked_by_user_id` | `SET NULL` |
 | `users` → `posts.user_id` | `SET NULL` (article is preserved) |
 | `posts` → `post_comments` | `CASCADE` |

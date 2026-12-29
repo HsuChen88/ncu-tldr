@@ -12,6 +12,7 @@ from app.models.department import Department
 from app.models.email_verification_token import EmailVerificationToken
 from app.models.error_report import ErrorReport
 from app.models.metadata import Metadata
+from app.models.point_ledger_entry import PointLedgerEntry
 from app.models.post import Post
 from app.models.post_comment import PostComment
 from app.models.post_comment_reaction import PostCommentReaction
@@ -40,6 +41,7 @@ __all__ = [
     "CreditAdjustmentSuggestion",
     "Department",
     "Metadata",
+    "PointLedgerEntry",
     "Post",
     "PostComment",
     "PostCommentReaction",
