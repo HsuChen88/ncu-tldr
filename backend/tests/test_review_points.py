@@ -19,6 +19,7 @@ from app.models.user import User
 from app.schemas.review import ReviewCreate, ReviewUpdate
 from app.services.review_points_service import (
     admin_revoke_entry,
+    backfill_review_points,
     credit_score,
     reconcile_review_points,
 )
@@ -236,6 +237,31 @@ async def test_a_grant_cannot_be_reversed_twice(sf, w) -> None:
                     revoke_source="system",
                 )
             )
+
+
+async def test_backfill_gives_first_writer_to_oldest_and_reruns_cleanly(sf, w) -> None:
+    async with sf() as db, db.begin():
+        older = Review(
+            course_id=w.course_id, user_id=w.a, semester="114-1", content="舊", moderation_status="accepted", moderated_version=1
+        )
+        db.add(older)
+        await db.flush()
+        newer = Review(
+            course_id=w.course_id, user_id=w.b, semester="114-1", content="新", moderation_status="accepted", moderated_version=1
+        )
+        db.add(newer)
+        await db.flush()
+        older_id, newer_id = older.id, newer.id
+
+    dry = await backfill_review_points(sf, dry_run=True)
+    assert await _balance(sf, w.a) == 0
+
+    real = await backfill_review_points(sf)
+    assert (dry["granted"], dry["points"]) == (real["granted"], real["points"])
+    assert await _live(sf, older_id) == {"review_base": 5, "first_writer": 15}
+    assert await _live(sf, newer_id) == {"review_base": 5}
+    again = await backfill_review_points(sf)
+    assert (again["granted"], again["revoked"]) == (0, 0)
 
 
 def test_credit_score_floor() -> None:

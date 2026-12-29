@@ -9,7 +9,7 @@ from dataclasses import dataclass, field
 
 from fastapi import HTTPException, status
 from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.config import get_settings
 from app.models.point_ledger_entry import PointLedgerEntry
@@ -178,3 +178,37 @@ async def my_points(db: AsyncSession, user_id: uuid.UUID, *, limit: int, offset:
         for entry, _, title, reversed_ in rows
     ]
     return MyPointsOut(balance=await repo.balance(db, user_id), entries=entries, total=total)
+
+
+async def backfill_review_points(session_factory: async_sessionmaker[AsyncSession], *, dry_run: bool = False) -> dict[str, int]:
+    """Reconcile every review oldest first, so the earliest accepted text review gets first-writer.
+
+    One short transaction per review. Safe to rerun: reconciling an unchanged review writes
+    nothing. ``dry_run`` runs everything in one transaction and rolls it back, so the counts
+    match a real run.
+    """
+    async with session_factory() as db:
+        ids = list((await db.execute(select(Review.id).order_by(Review.created_at, Review.id))).scalars().all())
+    counts = {"reviews": len(ids), "granted": 0, "revoked": 0, "points": 0}
+    amounts = _amounts()
+
+    async def _one(db: AsyncSession, review_id: int) -> None:
+        review = await db.get(Review, review_id)
+        if review is None:
+            return
+        result = await reconcile_review_points(db, review)
+        counts["granted"] += len(result.granted)
+        counts["revoked"] += len(result.revoked)
+        counts["points"] += sum(amounts[c] for c in result.granted)
+
+    if dry_run:
+        async with session_factory() as db:
+            await db.begin()
+            for review_id in ids:
+                await _one(db, review_id)
+            await db.rollback()
+        return counts
+    for review_id in ids:
+        async with session_factory() as db, db.begin():
+            await _one(db, review_id)
+    return counts
