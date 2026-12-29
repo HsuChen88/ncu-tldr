@@ -19,9 +19,11 @@ from app.models.user import User
 from app.schemas.review import ReviewCreate, ReviewUpdate
 from app.services.review_points_service import (
     admin_revoke_entry,
+    credit_score,
     reconcile_review_points,
 )
 from app.services.review_service import review_service
+from tests.conftest import _login
 
 SPECIFIC = {"course_related_info": {"answer": "yes", "confidence": 0.95, "reason": "synthetic"}}
 NOT_SPECIFIC = {"course_related_info": {"answer": "no", "confidence": 0.95, "reason": "synthetic"}}
@@ -236,6 +238,10 @@ async def test_a_grant_cannot_be_reversed_twice(sf, w) -> None:
             )
 
 
+def test_credit_score_floor() -> None:
+    assert [credit_score(n) for n in (0, 1, 4, 5, 9)] == [100, 80, 20, 0, 0]
+
+
 class TestReviewServiceHooks:
     async def test_create_edit_delete(self, sf, w) -> None:
         arq = AsyncMock()
@@ -257,3 +263,57 @@ class TestReviewServiceHooks:
             await review_service.soft_delete_review(db, course_id=w.course_id, review_id=out.id, user=user)
             await db.commit()
         assert await _balance(sf, w.a) == 0
+
+
+class TestApi:
+    async def test_admin_ledger_list_revoke_and_my_points(self, client, db, admin, verification_token) -> None:
+        resp = await client.get("/api/v1/admin/points/ledger")
+        assert resp.status_code == 200
+        assert {"items", "total"} <= resp.json().keys()
+
+        # Grant points to the logged-in admin's own review so /me/points has data.
+        course = Course(
+            class_no=f"PTA-{uuid.uuid4()}",
+            subject_code="PTA",
+            section="A",
+            teacher_key="",
+            title="Points API",
+            credit=3,
+            course_type="ELECTIVE",
+        )
+        db.add(course)
+        await db.flush()
+        review = Review(
+            course_id=course.id, user_id=admin.id, semester="114-1", content="t", moderation_status="accepted", moderated_version=1
+        )
+        db.add(review)
+        await db.flush()
+        await reconcile_review_points(db, review)
+        await db.commit()
+
+        listed = (await client.get("/api/v1/admin/points/ledger", params={"userId": str(admin.id)})).json()
+        assert listed["total"] == 2
+        grant = next(i for i in listed["items"] if i["reasonCode"] == "review_base")
+        assert (grant["userDisplayName"], grant["courseTitle"], grant["isRevoked"]) == ("adm", "Points API", False)
+
+        revoked = await client.post(f"/api/v1/admin/points/ledger/{grant['id']}/revoke", json={"reason": "audit"})
+        assert revoked.status_code == 200
+        assert (revoked.json()["amount"], revoked.json()["revokeSource"], revoked.json()["reversesEntryId"]) == (-5, "admin", grant["id"])
+        assert (await client.post(f"/api/v1/admin/points/ledger/{grant['id']}/revoke", json={"reason": "x"})).status_code == 409
+        assert (await client.post("/api/v1/admin/points/ledger/999999999/revoke", json={"reason": "x"})).status_code == 404
+        assert (await client.post(f"/api/v1/admin/points/ledger/{grant['id']}/revoke", json={"reason": ""})).status_code == 422
+
+        mine = (await client.get("/api/v1/auth/me/points")).json()
+        assert mine["balance"] == 15
+        assert mine["total"] == 3
+        assert "note" not in mine["entries"][0] and "userId" not in mine["entries"][0]
+
+        await db.execute(delete(PointLedgerEntry).where(PointLedgerEntry.user_id == admin.id))
+        await db.execute(delete(Course).where(Course.id == course.id))
+        await db.commit()
+
+    async def test_non_admin_cannot_use_ledger(self, client, verification_token) -> None:
+        await _login(client, verification_token)
+        assert (await client.get("/api/v1/admin/points/ledger")).status_code == 403
+        assert (await client.post("/api/v1/admin/points/ledger/1/revoke", json={"reason": "x"})).status_code == 403
+        assert (await client.get("/api/v1/auth/me/points")).status_code == 200

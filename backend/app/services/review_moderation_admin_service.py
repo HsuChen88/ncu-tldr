@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.credit_adjustment_suggestion import CreditAdjustmentSuggestion
 from app.models.review import Review
+from app.repositories.point_ledger_repo import point_ledger_repo
 from app.repositories.review_moderation_admin_repo import review_moderation_admin_repo as repo
 from app.schemas.review_moderation import (
     CreditSuggestionCounts,
@@ -27,7 +28,7 @@ from app.schemas.review_moderation import (
     UserCreditOut,
     VersionCount,
 )
-from app.services.review_points_service import reconcile_review_points
+from app.services.review_points_service import credit_score, reconcile_review_points
 
 logger = logging.getLogger(__name__)
 
@@ -297,7 +298,13 @@ class ReviewModerationAdminService:
         if not await repo.user_exists(db, user_id):
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"User {user_id} not found")
         counts = await repo.credit_counts(db, user_id)
-        return UserCreditOut(confirmed_penalties=counts.get("confirmed", 0), suggested_penalties=counts.get("suggested", 0))
+        confirmed = counts.get("confirmed", 0)
+        return UserCreditOut(
+            confirmed_penalties=confirmed,
+            suggested_penalties=counts.get("suggested", 0),
+            credit_score=credit_score(confirmed),
+            points_balance=await point_ledger_repo.balance(db, user_id),
+        )
 
 
 review_moderation_admin_service = ReviewModerationAdminService()

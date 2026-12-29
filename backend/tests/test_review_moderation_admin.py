@@ -365,5 +365,6 @@ class TestCreditSuggestions:
         await db.commit()
         resp = await client.get(f"{BASE}/users/{author.id}/credit")
         assert resp.status_code == 200
-        assert resp.json() == {"confirmedPenalties": 2, "suggestedPenalties": 1}
+        # Credit score starts at 100 and loses 20 per confirmed penalty; no points were granted.
+        assert resp.json() == {"confirmedPenalties": 2, "suggestedPenalties": 1, "creditScore": 60, "pointsBalance": 0}
         assert (await client.get(f"{BASE}/users/{uuid.uuid4()}/credit")).status_code == 404

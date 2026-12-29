@@ -110,6 +110,8 @@ class UserCreditOut(BaseModel):
 
     confirmed_penalties: int = Field(alias="confirmedPenalties")
     suggested_penalties: int = Field(alias="suggestedPenalties")
+    credit_score: int = Field(alias="creditScore")
+    points_balance: int = Field(alias="pointsBalance")
 
 
 class ModerationActionOut(_AdminModel):

@@ -15,6 +15,7 @@ from app.config import get_settings
 from app.models.point_ledger_entry import PointLedgerEntry
 from app.models.review import Review
 from app.repositories.point_ledger_repo import point_ledger_repo as repo
+from app.schemas.points import AdminPointEntryOut, AdminPointEntryPage, MyPointsOut, PointEntryOut
 
 logger = logging.getLogger(__name__)
 
@@ -155,3 +156,25 @@ async def admin_revoke_entry(db: AsyncSession, entry_id: int, *, admin_id: uuid.
 def credit_score(confirmed_penalties: int) -> int:
     s = get_settings()
     return max(0, s.credit_score_initial - s.credit_score_penalty * confirmed_penalties)
+
+
+async def list_admin_entries(
+    db: AsyncSession, *, user_id: uuid.UUID | None, review_id: int | None, limit: int, offset: int
+) -> AdminPointEntryPage:
+    rows, total = await repo.list_entries(db, user_id=user_id, review_id=review_id, limit=limit, offset=offset)
+    items = [
+        AdminPointEntryOut.model_validate(entry).model_copy(
+            update={"user_display_name": name, "course_title": title, "is_revoked": reversed_}
+        )
+        for entry, name, title, reversed_ in rows
+    ]
+    return AdminPointEntryPage(items=items, total=total)
+
+
+async def my_points(db: AsyncSession, user_id: uuid.UUID, *, limit: int, offset: int) -> MyPointsOut:
+    rows, total = await repo.list_entries(db, user_id=user_id, limit=limit, offset=offset)
+    entries = [
+        PointEntryOut.model_validate(entry).model_copy(update={"course_title": title, "is_revoked": reversed_})
+        for entry, _, title, reversed_ in rows
+    ]
+    return MyPointsOut(balance=await repo.balance(db, user_id), entries=entries, total=total)
