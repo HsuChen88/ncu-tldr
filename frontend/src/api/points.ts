@@ -1,6 +1,6 @@
 import { request } from './client'
 
-export type PointReasonCode = 'review_base' | 'review_specific' | 'first_writer'
+export type PointReasonCode = 'review_base' | 'review_specific' | 'first_writer' | 'shop_purchase'
 export type PointRevokeSource = 'system' | 'admin'
 
 export interface PointEntry {

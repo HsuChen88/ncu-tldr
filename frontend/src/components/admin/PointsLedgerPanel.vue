@@ -90,7 +90,7 @@ function filterByUser(entry: AdminPointEntry): void {
 }
 
 function canRevoke(entry: AdminPointEntry): boolean {
-  return entry.reversesEntryId == null && !entry.isRevoked
+  return entry.reversesEntryId == null && !entry.isRevoked && entry.reasonCode !== 'shop_purchase'
 }
 
 function startRevoke(entry: AdminPointEntry): void {

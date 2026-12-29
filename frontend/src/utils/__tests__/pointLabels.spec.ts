@@ -19,5 +19,7 @@ describe('pointLabels', () => {
     expect(pointEntryState({ reversesEntryId: null, revokeSource: null, isRevoked: true })).toBe('已撤銷')
     expect(pointEntryState({ reversesEntryId: 3, revokeSource: 'system', isRevoked: false })).toBe('系統收回')
     expect(pointEntryState({ reversesEntryId: 3, revokeSource: 'admin', isRevoked: false })).toBe('管理員撤銷')
+    expect(pointEntryState({ reversesEntryId: null, revokeSource: null, isRevoked: false, reasonCode: 'shop_purchase' })).toBe('已扣點')
+    expect(pointReasonLabel('shop_purchase')).toBe('商城購買')
   })
 })
