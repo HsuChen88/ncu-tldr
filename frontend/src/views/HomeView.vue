@@ -6,7 +6,6 @@ import { useRouter } from 'vue-router'
 import CourseFilterSort from '@/components/CourseFilterSort.vue'
 import CourseGrid from '@/components/CourseGrid.vue'
 import CoursePagination from '@/components/CoursePagination.vue'
-import PostBubble from '@/components/forum/PostBubble.vue'
 import SavedCoursesPanel from '@/components/SavedCoursesPanel.vue'
 import SearchBar from '@/components/SearchBar.vue'
 import TimeSlotButton from '@/components/TimeSlotButton.vue'
@@ -30,9 +29,10 @@ const currentPage = ref(1)
 
 const sortedCourses = computed(() => {
   const ids = savedCourseIds.value
-  const saved = orderedSavedCourses.value.filter(c =>
-    courseStore.filteredCourses.some(row => row.id === c.id),
-  )
+  // 已儲存清單可能含不在本次結果內的快照，置頂只取本次結果中的完整課程資料。
+  const saved = orderedSavedCourses.value
+    .map(c => courseStore.filteredCourses.find(row => row.id === c.id))
+    .filter((c): c is Course => c !== undefined)
   const unsaved = [...courseStore.filteredCourses].filter(c => !ids.has(c.id))
 
   return [...saved, ...unsaved]
@@ -87,7 +87,6 @@ function handleWishCourseSelect(course: WishCourse) {
 
 <template>
   <div class="main__container">
-    <PostBubble />
     <!-- 左側：許願池 -->
     <WishingWell @select-course="handleWishCourseSelect" />
 

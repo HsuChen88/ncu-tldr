@@ -118,7 +118,7 @@ onBeforeUnmount(() => {
               type="button"
               class="scp__remove-btn"
               title="移除"
-              @click="toggleSave(course.id)"
+              @click="toggleSave(course)"
             >
               ✕
             </button>

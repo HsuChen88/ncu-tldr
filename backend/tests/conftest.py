@@ -140,3 +140,17 @@ async def world(db: AsyncSession) -> dict:
     db.add_all([course, author])
     await db.commit()
     return {"course_id": course.id, "author_id": author.id}
+
+
+@pytest.fixture
+def enabled_forum_routes():
+    """Exercise retained forum behavior without enabling production routes."""
+    from app.api.v1.endpoints import post_comments, posts
+
+    original_routes = list(app.router.routes)
+    app.include_router(posts.router, prefix="/api/v1/posts")
+    app.include_router(post_comments.router, prefix="/api/v1/posts")
+    try:
+        yield
+    finally:
+        app.router.routes[:] = original_routes

@@ -22,7 +22,6 @@
     "@vueuse/integrations": "^14.2.1",
     "async-validator": "^4.2.5",
     "focus-trap": "^8.0.1",
-    "gsap": "^3.15.0",
     "pinia": "^3.0.4",
     "vue": "^3.5.30",
     "vue-router": "^5.0.4",

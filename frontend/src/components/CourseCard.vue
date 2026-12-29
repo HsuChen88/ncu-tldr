@@ -51,7 +51,7 @@ const teacherLineTitleAttr = computed(() =>
 
 function handleToggleSave(e: Event) {
   e.stopPropagation()
-  toggleSave(props.course.id)
+  toggleSave(props.course)
 }
 
 function handleClick() {

@@ -16,12 +16,14 @@ def test_invalid_post_input(change):
         PostCreate(**({"board": "瞎聊", "title": "Title", "content": "Content"} | change))
 
 
+@pytest.mark.usefixtures("enabled_forum_routes")
 @pytest.mark.asyncio
 async def test_create_requires_auth(client):
     response = await client.post("/api/v1/posts", json={"board": "瞎聊", "title": "Title", "content": "Content"})
     assert response.status_code == 401
 
 
+@pytest.mark.usefixtures("enabled_forum_routes")
 @pytest.mark.asyncio
 async def test_post_roundtrip_filter_pagination_and_validation(client, db):
     user = User(email=f"forum-{uuid.uuid4()}@example.invalid", hashed_password="not-a-real-password", display_name="Forum tester")

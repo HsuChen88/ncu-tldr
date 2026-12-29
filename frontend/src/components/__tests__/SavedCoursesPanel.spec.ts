@@ -99,7 +99,7 @@ describe('savedCoursesPanel', () => {
     const wrapper = mount(SavedCoursesPanel)
     await wrapper.find('.scp__trigger').trigger('click')
     await wrapper.find('.scp__remove-btn').trigger('click')
-    expect(mockToggleSave).toHaveBeenCalledWith(1)
+    expect(mockToggleSave).toHaveBeenCalledWith(mockCourses[0])
   })
 
   it('closes popover on Escape keydown', async () => {

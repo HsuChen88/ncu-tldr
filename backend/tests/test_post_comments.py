@@ -17,6 +17,7 @@ def login(client, user: User) -> None:
     client.cookies.set("access_token", create_access_token(str(user.id)))
 
 
+@pytest.mark.usefixtures("enabled_forum_routes")
 @pytest.mark.asyncio
 async def test_post_comments_roundtrip_and_ownership(client, db):
     author = await make_user(db, "Author")
