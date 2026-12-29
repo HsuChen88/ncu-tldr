@@ -69,6 +69,13 @@ class Settings(BaseSettings):
     jev_model: str = Field(default="jev-1.16.0")
     jev_request_timeout_seconds: float = Field(default=60)
     jev_input_cost_per_million_usd: float = Field(default=0.042)
+    # Review points (rewards). Changes apply to future grants only.
+    review_points_base: int = Field(default=5)
+    review_points_specific: int = Field(default=20)
+    review_points_first_writer: int = Field(default=15)
+    # Account credit score (penalties), derived from confirmed credit suggestions.
+    credit_score_initial: int = Field(default=100)
+    credit_score_penalty: int = Field(default=20)
 
 
 @lru_cache(maxsize=1)

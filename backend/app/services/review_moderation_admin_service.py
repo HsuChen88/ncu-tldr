@@ -27,6 +27,7 @@ from app.schemas.review_moderation import (
     UserCreditOut,
     VersionCount,
 )
+from app.services.review_points_service import reconcile_review_points
 
 logger = logging.getLogger(__name__)
 
@@ -130,6 +131,7 @@ class ReviewModerationAdminService:
         rejected_ids: list[int] = []
         if new_status == "accepted":
             revoked_ids, rejected_ids = await self._withdraw_penalties(db, review.id, admin_id=admin_id, now=now, note=note)
+        await reconcile_review_points(db, review)
         logger.info(
             "Manual moderation decision review_id=%s from=%s to=%s admin_id=%s revoked_suggestion_ids=%s rejected_suggestion_ids=%s",
             review.id,

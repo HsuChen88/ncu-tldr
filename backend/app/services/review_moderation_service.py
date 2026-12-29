@@ -14,6 +14,7 @@ from app.services.jev.errors import JevPermanentError, JevTransientError
 from app.services.jev.input_builder import build_jev_input
 from app.services.jev.rules import RULE_VERSION, decide
 from app.services.jev.types import JevInput, JevResult, compute_input_hash
+from app.services.review_points_service import reconcile_review_points
 
 logger = logging.getLogger(__name__)
 
@@ -192,6 +193,7 @@ async def _apply_result(
         review.moderation_reasons = disposition.reasons
         review.moderated_version = review_version
         review.moderated_at = now
+        await reconcile_review_points(db, review)
         if disposition.suggest_credit_penalty and review.user_id is not None:
             await review_moderation_repo.insert_credit_suggestion(
                 db,
