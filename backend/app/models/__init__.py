@@ -8,6 +8,7 @@ from app.models.course_sync_run import CourseSyncRun
 from app.models.course_teacher import CourseTeacher
 from app.models.course_time import CourseTime
 from app.models.credit_adjustment_suggestion import CreditAdjustmentSuggestion
+from app.models.credit_ledger_entry import CreditLedgerEntry
 from app.models.department import Department
 from app.models.email_verification_token import EmailVerificationToken
 from app.models.error_report import ErrorReport
@@ -40,6 +41,7 @@ __all__ = [
     "CourseTeacher",
     "CourseTime",
     "CreditAdjustmentSuggestion",
+    "CreditLedgerEntry",
     "Department",
     "Metadata",
     "PointLedgerEntry",

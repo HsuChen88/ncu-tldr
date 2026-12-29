@@ -208,6 +208,20 @@ erDiagram
         TIMESTAMPTZ created_at              "NOT NULL, default now()"
     }
 
+    credit_ledger_entries {
+        BIGINT      id                  PK  "identity"
+        UUID        user_id             FK  "NOT NULL → users.id CASCADE"
+        TEXT        reason_code             "NOT NULL"
+        INT         requested_delta         "NOT NULL"
+        INT         applied_delta           "NOT NULL"
+        INT         score_after             "NOT NULL, >= 0"
+        BIGINT      suggestion_id       FK  "nullable → credit_adjustment_suggestions.id SET NULL"
+        BIGINT      reverses_entry_id   FK  "nullable, unique → credit_ledger_entries.id"
+        TEXT        note                    "nullable"
+        UUID        created_by_user_id  FK  "nullable → users.id SET NULL"
+        TIMESTAMPTZ created_at              "NOT NULL, default now()"
+    }
+
     shop_purchases {
         BIGINT      id                  PK  "identity"
         UUID        user_id             FK  "NOT NULL → users.id CASCADE"
@@ -353,6 +367,9 @@ erDiagram
     point_ledger_entries    |o--o| point_ledger_entries        : "reverses"
     users                   ||--o{ shop_purchases              : "buys"
     point_ledger_entries    ||--o| shop_purchases              : "pays for"
+users                   ||--o{ credit_ledger_entries       : "scored by"
+credit_adjustment_suggestions |o--o{ credit_ledger_entries : "applied as"
+credit_ledger_entries   |o--o| credit_ledger_entries       : "reverses"
     comments                ||--o{ comment_reactions           : "receives"
     comments                |o--o{ comments                    : "replies to (parent_id)"
 ```
@@ -393,8 +410,8 @@ text or review text. `enqueued_at IS NULL` on a `pending` row means it still nee
 penalties (`suggested | confirmed | rejected | revoked`); a suggestion has no effect until a
 human confirms it. The partial unique index `uq_credit_suggestions_review_active` allows at
 most one `suggested` or `confirmed` row per review, so a review can never carry two penalties.
-The account credit score is not stored: it is `credit_score_initial` minus
-`credit_score_penalty` per `confirmed` suggestion, floored at 0.
+Confirming a suggestion writes a `penalty` row to `credit_ledger_entries`; revoking a confirmed
+one writes its reversal.
 
 ### `point_ledger_entries` Table
 
@@ -407,6 +424,19 @@ NULL `reverses_entry_id` and is never reversed (migration v41). Rows are never u
 most once. A grant is live when no row reverses it. Granting a review's points takes the review row
 lock; granting `first_writer` also takes a transaction advisory lock on the course so a course has
 at most one live `first_writer` grant.
+
+### `credit_ledger_entries` Table
+
+Append-only account credit ledger (rules in `docs/ai_review_trust_design.md`, migration v42). Each
+row records the `requested_delta`, the `applied_delta` after clamping to `0..credit_score_max`, and
+the resulting `score_after`. A user's current score is the `score_after` of their highest `id`, or
+`credit_score_initial` when they have no rows. `reason_code` is `penalty` (from a confirmed
+`credit_adjustment_suggestions` row, `suggestion_id` set) or `admin_adjustment` (manual, `note`
+required). A reversal is a new row with the same `reason_code`, `reverses_entry_id` pointing at the
+cancelled row, the negated `applied_delta` as its request, and a required `note`. Rows are never
+updated. Unique indexes allow one reversal per row and one non-reversal `penalty` per suggestion.
+Every write takes a row lock on the user's `users` row so changes apply to the latest score. The
+migration replays existing confirmations and revocations in time order.
 
 ### `shop_purchases` Table
 
@@ -460,6 +490,9 @@ Reaction values in `review_reactions.reaction` and `comment_reactions.reaction` 
 | `point_ledger_entries` | `idx_point_ledger_entries_user_id` | `user_id`, `created_at` |
 | `point_ledger_entries` | `idx_point_ledger_entries_review_id` | `review_id` |
 | `point_ledger_entries` | `idx_point_ledger_entries_course_reason` | `course_id`, `reason_code` |
+| `credit_ledger_entries` | `uq_credit_ledger_entries_reverses` | `reverses_entry_id` (unique) |
+| `credit_ledger_entries` | `uq_credit_ledger_entries_suggestion_penalty` | `suggestion_id` (unique, `WHERE reverses_entry_id IS NULL`) |
+| `credit_ledger_entries` | `idx_credit_ledger_entries_user_id` | `user_id`, `id` |
 | `shop_purchases` | `uq_shop_purchases_user_request` | `user_id`, `request_id` (unique) |
 | `shop_purchases` | `idx_shop_purchases_user_created` | `user_id`, `created_at` |
 | `comments` | `idx_comments_course_id_is_deleted` | `course_id`, `is_deleted` |
@@ -582,6 +615,8 @@ listing, threading, ownership, and vote lookup.
 | `users` → `credit_adjustment_suggestions.user_id` | `CASCADE` |
 | `users` → `point_ledger_entries.user_id` | `CASCADE`; `created_by_user_id` → `SET NULL` |
 | `users` → `shop_purchases.user_id` | `CASCADE` |
+| `users` → `credit_ledger_entries.user_id` | `CASCADE`; `created_by_user_id` → `SET NULL` |
+| `credit_adjustment_suggestions` → `credit_ledger_entries.suggestion_id` | `SET NULL` (ledger rows are kept) |
 | `reviews`, `courses` → `point_ledger_entries.review_id` / `course_id` | `SET NULL` (ledger rows are kept) |
 | `users` → `review_moderation_actions.actor_user_id`, `credit_adjustment_suggestions.decided_by_user_id` / `revoked_by_user_id` | `SET NULL` |
 | `users` → `posts.user_id` | `SET NULL` (article is preserved) |
