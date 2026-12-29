@@ -73,8 +73,9 @@ class Settings(BaseSettings):
     review_points_base: int = Field(default=5)
     review_points_specific: int = Field(default=20)
     review_points_first_writer: int = Field(default=15)
-    # Account credit score (penalties), derived from confirmed credit suggestions.
+    # Account credit score (penalties), kept in the credit ledger within 0..credit_score_max.
     credit_score_initial: int = Field(default=100)
+    credit_score_max: int = Field(default=100)
     credit_score_penalty: int = Field(default=20)
 
 

@@ -357,12 +357,19 @@ class TestCreditSuggestions:
         )
         db.add_all([author, course])
         await db.flush()
-        for status in ("confirmed", "confirmed", "suggested", "rejected", "revoked"):
+        suggestions = []
+        for status in ("suggested", "suggested", "suggested", "rejected", "revoked"):
             review = Review(course_id=course.id, user_id=author.id, semester="114-1", content="t", moderation_status="collapsed")
             db.add(review)
             await db.flush()
-            db.add(CreditAdjustmentSuggestion(user_id=author.id, review_id=review.id, review_version=1, reason_codes=["x"], status=status))
+            suggestion = CreditAdjustmentSuggestion(
+                user_id=author.id, review_id=review.id, review_version=1, reason_codes=["x"], status=status
+            )
+            db.add(suggestion)
+            suggestions.append(suggestion)
         await db.commit()
+        for suggestion in suggestions[:2]:
+            assert (await client.post(f"{BASE}/credit-suggestions/{suggestion.id}/confirm")).status_code == 200
         resp = await client.get(f"{BASE}/users/{author.id}/credit")
         assert resp.status_code == 200
         # Credit score starts at 100 and loses 20 per confirmed penalty; no points were granted.

@@ -1,4 +1,4 @@
-"""Review points (rewards) and the derived account credit score (penalties).
+"""Review points (rewards). The account credit score lives in credit_score_service.
 
 Rules: docs/ai_review_trust_design.md, section 評論積分與帳號信用分數.
 """
@@ -151,11 +151,6 @@ async def admin_revoke_entry(db: AsyncSession, entry_id: int, *, admin_id: uuid.
     reversal = await repo.add(db, _reversal(entry, source="admin", note=reason, actor=admin_id))
     logger.info("Points grant revoked by admin entry_id=%s reversal_id=%s admin_id=%s", entry_id, reversal.id, admin_id)
     return reversal
-
-
-def credit_score(confirmed_penalties: int) -> int:
-    s = get_settings()
-    return max(0, s.credit_score_initial - s.credit_score_penalty * confirmed_penalties)
 
 
 async def list_admin_entries(

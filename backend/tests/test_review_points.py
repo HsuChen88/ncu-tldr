@@ -20,7 +20,6 @@ from app.schemas.review import ReviewCreate, ReviewUpdate
 from app.services.review_points_service import (
     admin_revoke_entry,
     backfill_review_points,
-    credit_score,
     reconcile_review_points,
 )
 from app.services.review_service import review_service
@@ -262,10 +261,6 @@ async def test_backfill_gives_first_writer_to_oldest_and_reruns_cleanly(sf, w) -
     assert await _live(sf, newer_id) == {"review_base": 5}
     again = await backfill_review_points(sf)
     assert (again["granted"], again["revoked"]) == (0, 0)
-
-
-def test_credit_score_floor() -> None:
-    assert [credit_score(n) for n in (0, 1, 4, 5, 9)] == [100, 80, 20, 0, 0]
 
 
 class TestReviewServiceHooks:
