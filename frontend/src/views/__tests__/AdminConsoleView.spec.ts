@@ -14,7 +14,20 @@ vi.mock('@/components/admin/ReviewModerationPanel.vue', () => ({
   default: { name: 'ReviewModerationPanel', props: ['status'], emits: ['update:status'], template: '<div data-panel="reviews">{{ status }}</div>' },
 }))
 vi.mock('@/components/admin/CreditSuggestionsPanel.vue', () => ({
-  default: { name: 'CreditSuggestionsPanel', props: ['status'], template: '<div data-panel="credits">{{ status }}</div>' },
+  default: {
+    name: 'CreditSuggestionsPanel',
+    props: ['status'],
+    emits: ['openUser'],
+    template: '<div data-panel="credits">{{ status }}<button data-open-user @click="$emit(\'openUser\', \'u-1\')"></button></div>',
+  },
+}))
+vi.mock('@/components/admin/PointsLedgerPanel.vue', () => ({
+  default: {
+    name: 'PointsLedgerPanel',
+    props: ['userId'],
+    emits: ['update:userId'],
+    template: '<div data-panel="points">{{ userId }}<button data-clear @click="$emit(\'update:userId\', undefined)"></button></div>',
+  },
 }))
 vi.mock('@/components/admin/ErrorReportsPanel.vue', () => ({
   default: { name: 'ErrorReportsPanel', template: '<div data-panel="errors" />' },
@@ -54,6 +67,7 @@ describe('adminConsoleView', () => {
   it.each([
     ['reviews', 'reviews'],
     ['credits', 'credits'],
+    ['points', 'points'],
     ['errors', 'errors'],
     ['maintenance', 'maintenance'],
   ])('renders the %s tab from the query', async (tab, panel) => {
@@ -97,5 +111,17 @@ describe('adminConsoleView', () => {
     await wrapper.findAll('[role="tab"]')[0]!.trigger('keydown', { key: 'ArrowRight' })
     await flushPromises()
     expect(router.currentRoute.value.query.tab).toBe('reviews')
+  })
+
+  it('opens the points ledger for a user from a credit suggestion', async () => {
+    const { wrapper, router } = await mountAt('/admin-console?tab=credits')
+    await wrapper.get('[data-open-user]').trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.query).toEqual({ tab: 'points', user: 'u-1' })
+    expect(wrapper.get('[data-panel="points"]').text()).toContain('u-1')
+
+    await wrapper.get('[data-clear]').trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.query).toEqual({ tab: 'points' })
   })
 })

@@ -18,6 +18,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   'update:status': [status: CreditSuggestionStatus]
+  'openUser': [userId: string]
 }>()
 
 const PAGE_SIZE = 25
@@ -169,6 +170,9 @@ onMounted(load)
       <li v-for="item in items" :key="item.id" class="credit" data-test="credit">
         <header class="credit__header">
           <strong>{{ item.userDisplayName ?? '匿名使用者' }}</strong>
+          <button type="button" class="credit__link" data-action="open-user" @click="emit('openUser', item.userId)">
+            積分與信用
+          </button>
           <span class="credit__meta">{{ item.courseTitle }}</span>
           <span class="credit__meta">評論 #{{ item.reviewId }}（版本 {{ item.reviewVersion }}）</span>
           <span class="credit__badge">{{ STATUS_LABELS[item.status] }}</span>
@@ -342,6 +346,16 @@ onMounted(load)
   gap: var(--spacing-sm);
   align-items: center;
   color: var(--color-text-primary);
+}
+
+.credit__link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-accent-primary);
+  font-size: var(--font-size-xs);
+  text-decoration: underline;
+  cursor: pointer;
 }
 
 .credit__meta {

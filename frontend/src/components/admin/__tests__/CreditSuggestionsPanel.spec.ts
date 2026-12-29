@@ -128,4 +128,11 @@ describe('creditSuggestionsPanel', () => {
     expect(wrapper.get('[role="alert"]').text()).toContain('扣分建議已更新，請重新整理')
     expect(listMock).toHaveBeenCalledTimes(2)
   })
+
+  it('asks to open the user points ledger', async () => {
+    const wrapper = mountPanel()
+    await flushPromises()
+    await wrapper.get('[data-action="open-user"]').trigger('click')
+    expect(wrapper.emitted('openUser')?.[0]).toEqual(['u1'])
+  })
 })
