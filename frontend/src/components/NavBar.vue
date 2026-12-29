@@ -18,7 +18,6 @@ const router = useRouter()
 
 const navItems = computed(() => [
   { name: 'home', label: '首頁', requiresAuth: false },
-  { name: 'posts', label: '發文區', requiresAuth: true },
   { name: 'my-reviews', label: '我的評價', requiresAuth: true },
   { name: 'my-level', label: '積分商城', requiresAuth: true },
   { name: 'about', label: '關於我們', requiresAuth: false },

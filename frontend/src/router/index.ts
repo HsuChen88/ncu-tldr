@@ -14,20 +14,20 @@ const routes: RouteRecordRaw[] = [
   {
     path: '/posts',
     name: 'posts',
-    component: () => import('../views/PostsView.vue'),
-    meta: { requiresAuth: true },
+    // Forum temporarily disabled; keep named routes for existing links.
+    redirect: { name: 'home' },
   },
   {
     path: '/posts/new',
     name: 'post-new',
-    component: () => import('../views/NewPostView.vue'),
-    meta: { requiresAuth: true },
+    // Forum temporarily disabled; keep named routes for existing links.
+    redirect: { name: 'home' },
   },
   {
     path: '/posts/:id',
     name: 'post-detail',
-    component: () => import('../views/PostDetailView.vue'),
-    meta: { requiresAuth: true },
+    // Forum temporarily disabled; keep named routes for existing links.
+    redirect: { name: 'home' },
   },
   {
     path: '/',

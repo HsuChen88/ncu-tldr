@@ -52,13 +52,13 @@ describe('navBar', () => {
     expect(wrapper.text()).toContain('註冊')
   })
 
-  it('prompts guests for forum and personal reviews without navigating', async () => {
+  it('prompts guests for personal reviews without navigating', async () => {
     const pinia = createPinia()
     const wrapper = mount(NavBar, { global: { plugins: [pinia] } })
     const buttons = wrapper.findAll('.navbar__links button')
-    expect(buttons.map(button => button.text())).toContain('發文區')
+    expect(wrapper.text()).not.toContain('發文區')
     expect(buttons.map(button => button.text())).toContain('我的評價')
-    await buttons.find(button => button.text() === '發文區')?.trigger('click')
+    await buttons.find(button => button.text() === '我的評價')?.trigger('click')
     expect(useLoginPromptStore(pinia).visible).toBe(true)
   })
 
