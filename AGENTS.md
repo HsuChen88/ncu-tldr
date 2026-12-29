@@ -147,7 +147,9 @@ backups. A Redis outage should delay background work, not prevent unrelated feat
 
 ## Git and change scope
 
-- Use short-lived feature branches, PR validation, and squash merge.
+- Use short-lived feature branches and PR validation. Merge PRs with a regular merge commit
+  (`--no-ff`), preserving the individual commits grouped by responsibility. Do not squash or rebase
+  commits when merging.
 - Keep changes small enough to verify and revert independently.
 - Do not mix unrelated formatting, refactoring, and product behavior.
 - Inspect the working tree before editing. Existing changes belong to other contributors unless
