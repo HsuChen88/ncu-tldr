@@ -109,21 +109,21 @@ describe('wishingWell', () => {
 
   it('renders add button with image', async () => {
     const wrapper = await mountWishingWell()
-    const addBtn = wrapper.find('.wishing-well__add-btn')
+    const addBtn = wrapper.find('.wish-button__trigger')
     expect(addBtn.exists()).toBe(true)
     expect(addBtn.find('img').exists()).toBe(true)
   })
 
   it('opens wishing well form toast when add button is clicked', async () => {
     const wrapper = await mountWishingWell()
-    await wrapper.get('.wishing-well__add-btn').trigger('click')
+    await wrapper.get('.wish-button__trigger').trigger('click')
     expect(wrapper.findComponent(WishingWellFormToast).exists()).toBe(true)
   })
 
   it('prompts guests instead of opening the wish form', async () => {
     const wrapper = await mountWishingWell()
     useAuthStore().user = null
-    await wrapper.get('.wishing-well__add-btn').trigger('click')
+    await wrapper.get('.wish-button__trigger').trigger('click')
     expect(useLoginPromptStore().visible).toBe(true)
     expect(wrapper.findComponent(WishingWellFormToast).exists()).toBe(false)
   })

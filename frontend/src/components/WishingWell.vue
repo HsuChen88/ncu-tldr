@@ -1,13 +1,10 @@
 <script setup lang="ts">
 import type { WishCourse } from '@/types'
 // WishingWell 元件 - 許願池側邊欄
-import { computed, onMounted, shallowRef } from 'vue'
+import { computed, onMounted } from 'vue'
 import { RouterLink } from 'vue-router'
-import wishingWellImg from '@/assets/wishing_well_spritual_no_bg.png'
-import { useAuthStore } from '@/stores/useAuthStore'
-import { useLoginPromptStore } from '@/stores/useLoginPromptStore'
 import { useWishStore } from '@/stores/useWishStore'
-import WishingWellFormToast from './WishingWellFormToast.vue'
+import WishingWellWishButton from './WishingWellWishButton.vue'
 import WishRankingList from './WishRankingList.vue'
 
 const emit = defineEmits<{
@@ -15,21 +12,10 @@ const emit = defineEmits<{
 }>()
 
 const wishStore = useWishStore()
-const authStore = useAuthStore()
-const loginPrompt = useLoginPromptStore()
-const showWishForm = shallowRef(false)
 const previewWishes = computed(() => wishStore.sortedWishes.slice(0, 5))
 
 function handleSelectCourse(course: WishCourse) {
   emit('selectCourse', course)
-}
-
-function openWishForm() {
-  if (!authStore.isLoggedIn) {
-    loginPrompt.open()
-    return
-  }
-  showWishForm.value = true
 }
 
 onMounted(async () => {
@@ -63,28 +49,9 @@ onMounted(async () => {
           查看完整排行
         </RouterLink>
 
-        <button
-          type="button"
-          class="wishing-well__add-btn"
-          aria-label="許願池"
-          @click="openWishForm"
-        >
-          <span class="wishing-well__add-wrap">
-            <img
-              :src="wishingWellImg"
-              alt="許願池"
-              class="wishing-well__add-img"
-            >
-            <span class="wishing-well__add-hint">點此向課程女神許願</span>
-          </span>
-        </button>
+        <WishingWellWishButton class="wishing-well__wish" />
       </div>
     </div>
-
-    <WishingWellFormToast
-      v-if="showWishForm"
-      @close="showWishForm = false"
-    />
   </aside>
 </template>
 
@@ -172,71 +139,6 @@ onMounted(async () => {
   outline-offset: 3px;
 }
 
-.wishing-well__add-btn {
-  display: block;
-  width: 100%;
-  padding: 0;
-  border: none;
-  border-radius: var(--radius-md);
-  background: transparent;
-  cursor: pointer;
-  transition: opacity var(--transition-fast);
-}
-
-.wishing-well__add-btn:hover {
-  opacity: 0.9;
-}
-
-.wishing-well__add-wrap {
-  position: relative;
-  display: block;
-  width: 100%;
-}
-
-.wishing-well__add-img {
-  display: block;
-  width: 100%;
-  height: auto;
-  object-fit: contain;
-  border-radius: var(--radius-md);
-}
-
-.wishing-well__add-hint {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: var(--font-size-sm);
-  font-weight: 600;
-  letter-spacing: 1px;
-  color: rgba(255, 255, 255, 0.7);
-  text-shadow: 0 2px 6px rgba(20, 48, 60, 0.28);
-  transform-origin: center;
-  animation: wishing-well-hint-pulse 2.2s ease-in-out infinite;
-  pointer-events: none;
-}
-
-.wishing-well__add-btn:hover .wishing-well__add-hint {
-  animation-duration: 1.7s;
-}
-
-@keyframes wishing-well-hint-pulse {
-  0%,
-  100% {
-    transform: translateY(0) scale(1);
-    opacity: 0.42;
-  }
-  35% {
-    transform: translateY(-4px) scale(1.08);
-    opacity: 0.62;
-  }
-  65% {
-    transform: translateY(1px) scale(0.95);
-    opacity: 0.52;
-  }
-}
-
 @media (max-width: 1024px) {
   .wishing-well {
     width: 100%;
@@ -259,41 +161,36 @@ onMounted(async () => {
     white-space: nowrap;
   }
 
-  .wishing-well__add-btn {
+  .wishing-well__wish {
     flex: 0 0 auto;
-    width: auto;
-    height: auto;
     min-width: 110px;
     max-width: 220px;
     display: flex;
     align-self: stretch;
+  }
+
+  .wishing-well__wish :deep(.wish-button__trigger) {
+    display: flex;
+    width: auto;
     align-items: stretch;
   }
 
-  .wishing-well__add-wrap {
+  .wishing-well__wish :deep(.wish-button__wrap) {
     display: flex;
     width: 100%;
     min-height: 0;
   }
 
-  .wishing-well__add-img {
+  .wishing-well__wish :deep(.wish-button__img) {
     width: auto;
     height: 100%;
-    object-fit: contain;
   }
 }
 
 @media (max-width: 640px) {
-  .wishing-well__add-btn {
+  .wishing-well__wish {
     min-width: 88px;
     max-width: 140px;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .wishing-well__add-hint {
-    animation: none;
-    opacity: 0.72;
   }
 }
 </style>
