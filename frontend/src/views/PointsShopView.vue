@@ -1,4 +1,31 @@
 <script setup lang="ts">
+import type { MyPoints } from '@/api/points'
+import { onMounted, ref } from 'vue'
+import { getMyPoints } from '@/api/points'
+import { formatPointAmount, pointReasonLabel } from '@/utils/pointLabels'
+
+const points = ref<MyPoints | null>(null)
+const pointsFailed = ref(false)
+const showHistory = ref(false)
+
+function formatDate(value: string): string {
+  return new Date(value).toLocaleDateString('zh-TW')
+}
+
+function historyLabel(entry: MyPoints['entries'][number]): string {
+  const label = pointReasonLabel(entry.reasonCode)
+  return entry.reversesEntryId != null ? `收回：${label}` : label
+}
+
+onMounted(async () => {
+  try {
+    points.value = await getMyPoints()
+  }
+  catch {
+    pointsFailed.value = true
+  }
+})
+
 const zones = [
   {
     id: 'tickets',
@@ -26,6 +53,49 @@ const zones = [
     <h1 class="points-shop__title">
       積分商城
     </h1>
+
+    <section class="points-shop__wallet" aria-labelledby="wallet-title">
+      <h2 id="wallet-title" class="points-shop__wallet-title">
+        我的積分
+      </h2>
+      <p v-if="points" class="points-shop__balance" data-test="balance">
+        {{ points.balance }}
+      </p>
+      <p v-else-if="pointsFailed" class="points-shop__wallet-hint" role="alert">
+        無法載入積分，請稍後再試。
+      </p>
+      <p v-else class="points-shop__wallet-hint">
+        載入中...
+      </p>
+      <p class="points-shop__wallet-hint">
+        評價通過審核得 5 分，內容具體再加 20 分，課程的第一則評價再加 15 分。評價被收合、刪除或修改後重新審核時，積分會先收回。
+      </p>
+      <template v-if="points && points.entries.length">
+        <button
+          type="button"
+          class="points-shop__history-toggle"
+          :aria-expanded="showHistory"
+          @click="showHistory = !showHistory"
+        >
+          {{ showHistory ? '收起積分紀錄' : `查看積分紀錄（${points.total}）` }}
+        </button>
+        <ul v-if="showHistory" class="points-shop__history">
+          <li v-for="entry in points.entries" :key="entry.id" class="points-shop__history-item" data-test="history-item">
+            <span class="points-shop__history-label">
+              {{ historyLabel(entry) }}
+              <span v-if="entry.courseTitle" class="points-shop__history-course">{{ entry.courseTitle }}</span>
+            </span>
+            <span class="points-shop__history-date">{{ formatDate(entry.createdAt) }}</span>
+            <span
+              class="points-shop__history-amount"
+              :class="{ 'points-shop__history-amount--minus': entry.amount < 0, 'points-shop__history-amount--void': entry.isRevoked }"
+            >
+              {{ formatPointAmount(entry.amount) }}
+            </span>
+          </li>
+        </ul>
+      </template>
+    </section>
 
     <!-- 區塊一：抽獎券／折價券 － 票券帶造型 -->
     <section
@@ -110,6 +180,99 @@ const zones = [
   text-align: center;
   margin-bottom: var(--spacing-2xl);
   font-size: var(--font-size-2xl);
+}
+
+/* ----- 我的積分 ----- */
+.points-shop__wallet {
+  margin-bottom: var(--spacing-2xl);
+  padding: var(--spacing-lg) var(--spacing-xl);
+  background: var(--color-surface);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-md);
+  text-align: center;
+}
+
+.points-shop__wallet-title {
+  margin: 0;
+  font-size: var(--font-size-base);
+  color: var(--color-text-secondary);
+}
+
+.points-shop__balance {
+  margin: var(--spacing-xs) 0;
+  font-size: 2.5rem;
+  font-weight: 800;
+  color: var(--color-text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.points-shop__wallet-hint {
+  margin: var(--spacing-xs) auto 0;
+  max-width: 560px;
+  font-size: var(--font-size-xs);
+  line-height: 1.6;
+  color: var(--color-text-muted);
+}
+
+.points-shop__history-toggle {
+  margin-top: var(--spacing-md);
+  padding: 4px 14px;
+  border-radius: var(--radius-full);
+  border: 1px solid var(--color-accent-primary);
+  background: transparent;
+  color: var(--color-accent-primary);
+  font-size: var(--font-size-sm);
+}
+
+.points-shop__history {
+  margin: var(--spacing-md) 0 0;
+  padding: 0;
+  list-style: none;
+  text-align: left;
+}
+
+.points-shop__history-item {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  gap: var(--spacing-md);
+  align-items: center;
+  padding: var(--spacing-sm) 0;
+  border-top: 1px solid var(--color-background-alt);
+  font-size: var(--font-size-sm);
+}
+
+.points-shop__history-label {
+  min-width: 0;
+  color: var(--color-text-primary);
+}
+
+.points-shop__history-course {
+  display: block;
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+  overflow-wrap: anywhere;
+}
+
+.points-shop__history-date {
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+}
+
+.points-shop__history-amount {
+  min-width: 40px;
+  text-align: right;
+  font-weight: 700;
+  color: var(--color-accent-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.points-shop__history-amount--minus {
+  color: var(--color-error);
+}
+
+.points-shop__history-amount--void {
+  text-decoration: line-through;
+  color: var(--color-text-muted);
 }
 
 /* ----- 區塊一：票券帶 ----- */
