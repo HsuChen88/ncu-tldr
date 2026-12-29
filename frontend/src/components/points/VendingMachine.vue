@@ -1,46 +1,90 @@
 <script setup lang="ts">
+import type { Product, PurchaseResult } from '@/api/shop'
+import type { VendingSlot } from '@/utils/shopItems'
 import { computed, ref } from 'vue'
+import { ApiError } from '@/api/client'
+import { buyProduct, INSUFFICIENT_POINTS } from '@/api/shop'
+import { productIcon, VENDING_SHELVES } from '@/utils/shopItems'
 
 const props = defineProps<{
   balance: number | null
+  products: Product[]
 }>()
 
-interface Slot {
-  code: string
-  name: string
-  icon: string
-  tone: 'ticket' | 'coupon' | 'sticker'
-}
+const emit = defineEmits<{
+  purchased: [result: PurchaseResult]
+}>()
 
-const SHELVES: { label: string, slots: Slot[] }[] = [
-  {
-    label: '抽獎券',
-    slots: ['A1', 'A2', 'A3'].map(code => ({ code, name: '抽獎券', icon: '🎟️', tone: 'ticket' as const })),
-  },
-  {
-    label: '折價券',
-    slots: ['B1', 'B2', 'B3'].map(code => ({ code, name: '折價券', icon: '🏷️', tone: 'coupon' as const })),
-  },
-  {
-    label: '原創貼圖',
-    slots: [
-      { code: 'C1', name: 'TLDR 貼圖', icon: '🐬', tone: 'sticker' as const },
-      { code: 'C2', name: 'TLDR 貼圖', icon: '📚', tone: 'sticker' as const },
-      { code: 'C3', name: 'TLDR 貼圖', icon: '✨', tone: 'sticker' as const },
-    ],
-  },
-]
+/** 硬幣掉進投幣口的動畫長度；與 CSS 的 coin-drop 一致 */
+const COIN_MS = 700
 
-const selected = ref<Slot | null>(null)
+type Phase = 'idle' | 'inserting' | 'error'
+
+const selected = ref<VendingSlot | null>(null)
+const phase = ref<Phase>('idle')
+const errorText = ref('')
+const dispensed = ref<string | null>(null)
+
+const productById = computed(() => new Map(props.products.map(p => [p.id, p])))
+const selectedProduct = computed(() => (selected.value ? productById.value.get(selected.value.productId) ?? null : null))
+const affordable = computed(() =>
+  selectedProduct.value != null && props.balance != null && props.balance >= selectedProduct.value.price,
+)
+const coinReady = computed(() => affordable.value && phase.value !== 'inserting')
 
 const display = computed(() => {
-  if (selected.value)
-    return `${selected.value.code} ${selected.value.name}・即將上架`
-  return props.balance == null ? '請選擇商品' : `餘額 ${props.balance.toLocaleString('zh-TW')} 點`
+  if (phase.value === 'inserting')
+    return '投幣中…'
+  if (phase.value === 'error')
+    return errorText.value
+  const product = selectedProduct.value
+  if (selected.value && product) {
+    const head = `${selected.value.code} ${product.name} ${product.price} 點`
+    return affordable.value ? `${head}\n請按投幣口` : `${head}\n餘額不足`
+  }
+  return props.balance == null ? '請選擇商品' : `餘額 ${props.balance.toLocaleString('zh-TW')} 點\n請選擇商品`
 })
 
-function choose(slot: Slot): void {
+function priceOf(slot: VendingSlot): string {
+  const product = productById.value.get(slot.productId)
+  return product ? `${product.price} 點` : '—'
+}
+
+function nameOf(slot: VendingSlot): string {
+  return productById.value.get(slot.productId)?.name ?? ''
+}
+
+function choose(slot: VendingSlot): void {
+  if (phase.value === 'inserting')
+    return
+  phase.value = 'idle'
+  dispensed.value = null
   selected.value = selected.value?.code === slot.code ? null : slot
+}
+
+function wait(ms: number): Promise<void> {
+  const reduced = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+  return new Promise(resolve => setTimeout(resolve, reduced ? 0 : ms))
+}
+
+async function insertCoin(): Promise<void> {
+  const product = selectedProduct.value
+  if (!coinReady.value || !product)
+    return
+  phase.value = 'inserting'
+  try {
+    const [result] = await Promise.all([buyProduct(product.id, crypto.randomUUID()), wait(COIN_MS)])
+    phase.value = 'idle'
+    selected.value = null
+    dispensed.value = product.id
+    emit('purchased', result)
+  }
+  catch (error) {
+    phase.value = 'error'
+    errorText.value = error instanceof ApiError && error.status === 409 && error.message === INSUFFICIENT_POINTS
+      ? '餘額不足\n請重新選擇'
+      : '購買失敗\n請稍後再試'
+  }
 }
 </script>
 
@@ -56,7 +100,7 @@ function choose(slot: Slot): void {
 
       <div class="vending__body">
         <div class="vending__glass">
-          <div v-for="shelf in SHELVES" :key="shelf.label" class="vending__shelf">
+          <div v-for="shelf in VENDING_SHELVES" :key="shelf.label" class="vending__shelf">
             <button
               v-for="slot in shelf.slots"
               :key="slot.code"
@@ -64,13 +108,14 @@ function choose(slot: Slot): void {
               class="vending__slot"
               :class="[`vending__slot--${slot.tone}`, { 'vending__slot--selected': selected?.code === slot.code }]"
               :aria-pressed="selected?.code === slot.code"
-              :aria-label="`${slot.code} ${slot.name}，即將上架`"
+              :aria-label="`${slot.code} ${nameOf(slot)}，${priceOf(slot)}`"
+              :disabled="!productById.has(slot.productId)"
               data-test="vending-slot"
               @click="choose(slot)"
             >
-              <span class="vending__product" aria-hidden="true">{{ slot.icon }}</span>
+              <span class="vending__product" aria-hidden="true">{{ productIcon(slot.productId) }}</span>
               <span class="vending__coil" aria-hidden="true" />
-              <span class="vending__tag">{{ slot.code }}<small>即將上架</small></span>
+              <span class="vending__tag">{{ slot.code }}<small>{{ priceOf(slot) }}</small></span>
             </button>
             <span class="vending__shelf-label">{{ shelf.label }}</span>
           </div>
@@ -80,17 +125,32 @@ function choose(slot: Slot): void {
         <aside class="vending__panel" aria-label="操作面板">
           <output class="vending__display" aria-live="polite" data-test="vending-display">{{ display }}</output>
           <div class="vending__keypad" aria-hidden="true">
-            <span v-for="key in ['A', 'B', 'C', '1', '2', '3']" :key="key" class="vending__key">{{ key }}</span>
+            <span
+              v-for="key in ['A', 'B', 'C', '1', '2', '3']"
+              :key="key"
+              class="vending__key"
+              :class="{ 'vending__key--on': selected && selected.code.includes(key) }"
+            >{{ key }}</span>
           </div>
-          <div class="vending__coin-slot" aria-hidden="true">
-            <span class="vending__coin-slit" />
+          <button
+            type="button"
+            class="vending__coin-slot"
+            :class="{ 'vending__coin-slot--lit': coinReady, 'vending__coin-slot--busy': phase === 'inserting' }"
+            :disabled="!coinReady"
+            aria-label="投幣購買"
+            data-test="coin-slot"
+            @click="insertCoin"
+          >
+            <span v-if="phase === 'inserting'" class="vending__coin" aria-hidden="true" data-test="coin" />
+            <span class="vending__coin-slit" aria-hidden="true" />
             <small>投幣口</small>
-          </div>
+          </button>
         </aside>
       </div>
 
       <div class="vending__tray" aria-hidden="true">
-        <span>取物口</span>
+        <span v-if="dispensed" :key="dispensed" class="vending__dropped" data-test="dispensed">{{ productIcon(dispensed) }}</span>
+        <span v-else>取物口</span>
       </div>
     </div>
     <div class="vending__feet" aria-hidden="true">
@@ -142,7 +202,7 @@ function choose(slot: Slot): void {
 
 .vending__body {
   display: grid;
-  grid-template-columns: 1fr 96px;
+  grid-template-columns: 1fr 100px;
   gap: 12px;
 }
 
@@ -211,7 +271,12 @@ function choose(slot: Slot): void {
   transition: background var(--transition-fast);
 }
 
-.vending__slot:hover,
+.vending__slot:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.vending__slot:hover:not(:disabled),
 .vending__slot:focus-visible {
   background: rgba(255, 255, 255, 0.06);
 }
@@ -276,9 +341,9 @@ function choose(slot: Slot): void {
 }
 
 .vending__tag small {
-  font-size: 9px;
-  font-weight: 500;
-  color: #9a6b2b;
+  font-size: 10px;
+  font-weight: 700;
+  color: #b07a12;
 }
 
 .vending__panel {
@@ -293,7 +358,7 @@ function choose(slot: Slot): void {
 
 .vending__display {
   display: block;
-  min-height: 52px;
+  min-height: 58px;
   padding: 6px;
   border-radius: 6px;
   background: #0f2a1c;
@@ -301,8 +366,9 @@ function choose(slot: Slot): void {
   color: #7cf2a2;
   font-family: ui-monospace, 'SFMono-Regular', Menlo, monospace;
   font-size: 11px;
-  line-height: 1.4;
+  line-height: 1.45;
   text-shadow: 0 0 6px rgba(124, 242, 162, 0.6);
+  white-space: pre-line;
   overflow-wrap: anywhere;
 }
 
@@ -324,20 +390,54 @@ function choose(slot: Slot): void {
   color: #444;
 }
 
+.vending__key--on {
+  background: linear-gradient(180deg, #fff6c4, #ffd45a);
+  box-shadow: 0 1px 0 #a6801f;
+  transform: translateY(1px);
+}
+
+/* 投幣口：選好買得起的商品時亮起，按下去硬幣掉進去 */
 .vending__coin-slot {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 4px;
   margin-top: auto;
-  padding: 8px 0;
+  padding: 26px 0 8px;
+  border: 0;
   border-radius: 8px;
   background: linear-gradient(180deg, #d4d9dd, #9aa3a9);
   color: #3f474d;
   font-size: 10px;
+  overflow: hidden;
+  cursor: default;
+}
+
+.vending__coin-slot--lit {
+  background: linear-gradient(180deg, #fff3b0, #f5c443);
+  color: #6a4300;
+  cursor: pointer;
+  animation: coin-slot-glow 1.2s ease-in-out infinite;
+}
+
+.vending__coin-slot--busy {
+  background: linear-gradient(180deg, #fff3b0, #f5c443);
+  color: #6a4300;
+}
+
+.vending__coin-slot--lit:hover {
+  filter: brightness(1.05);
+}
+
+.vending__coin-slot:focus-visible {
+  outline: 3px solid #ffffff;
+  outline-offset: 2px;
 }
 
 .vending__coin-slit {
+  position: relative;
+  z-index: 1;
   width: 6px;
   height: 26px;
   border-radius: 3px;
@@ -345,16 +445,75 @@ function choose(slot: Slot): void {
   box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.8);
 }
 
+.vending__coin-slot--lit .vending__coin-slit {
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.8), 0 0 8px 2px rgba(255, 255, 255, 0.9);
+}
+
+.vending__coin {
+  position: absolute;
+  top: 2px;
+  left: 50%;
+  z-index: 2;
+  width: 22px;
+  height: 22px;
+  margin-left: -11px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fff8d6 0 18%, #f6cf55 40%, #d49a1c 100%);
+  box-shadow: inset 0 0 0 2px #b8801a;
+  animation: coin-drop 0.7s ease-in forwards;
+}
+
+@keyframes coin-drop {
+  0% {
+    transform: translateY(-6px) rotateY(0deg);
+  }
+
+  45% {
+    transform: translateY(6px) rotateY(180deg) scaleX(1);
+  }
+
+  70% {
+    transform: translateY(16px) rotateY(90deg) scaleX(0.3);
+  }
+
+  100% {
+    transform: translateY(34px) rotateY(90deg) scaleX(0.15);
+    opacity: 0;
+  }
+}
+
+@keyframes coin-slot-glow {
+  50% {
+    box-shadow: 0 0 14px 3px rgba(255, 214, 90, 0.85);
+  }
+}
+
 .vending__tray {
+  display: grid;
+  place-items: center;
+  min-height: 56px;
   margin-top: 12px;
-  padding: 14px;
+  padding: 8px;
   border-radius: 10px;
   background: linear-gradient(180deg, #1c252c, #2d3a44);
   box-shadow: inset 0 6px 10px rgba(0, 0, 0, 0.6);
-  text-align: center;
   font-size: var(--font-size-xs);
   letter-spacing: 0.2em;
   color: #8e9ba5;
+  overflow: hidden;
+}
+
+.vending__dropped {
+  font-size: 30px;
+  letter-spacing: 0;
+  animation: item-drop 0.5s cubic-bezier(0.3, 1.4, 0.6, 1) both;
+}
+
+@keyframes item-drop {
+  from {
+    transform: translateY(-40px) rotate(-20deg);
+    opacity: 0;
+  }
 }
 
 .vending__feet {
@@ -373,6 +532,12 @@ function choose(slot: Slot): void {
 @media (prefers-reduced-motion: reduce) {
   .vending__product {
     transition: none;
+  }
+
+  .vending__coin-slot--lit,
+  .vending__coin,
+  .vending__dropped {
+    animation: none;
   }
 }
 </style>
