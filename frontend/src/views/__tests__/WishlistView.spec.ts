@@ -1,8 +1,9 @@
 import { flushPromises, mount } from '@vue/test-utils'
-import { createPinia } from 'pinia'
+import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { mockWishList } from '@/mock/wishList'
+import { useLoginPromptStore } from '@/stores/useLoginPromptStore'
 import WishlistView from '../WishlistView.vue'
 
 const { getWishlistMock } = vi.hoisted(() => ({
@@ -31,8 +32,10 @@ describe('wishlistView', () => {
     })
     await router.push('/wishlist')
     await router.isReady()
+    const pinia = createPinia()
+    setActivePinia(pinia)
     const wrapper = mount(WishlistView, {
-      global: { plugins: [router, createPinia()] },
+      global: { plugins: [router, pinia] },
     })
     await flushPromises()
     return { router, wrapper }
@@ -55,6 +58,21 @@ describe('wishlistView', () => {
 
     expect(router.currentRoute.value.name).toBe('course-detail')
     expect(router.currentRoute.value.params.id).toBe('1')
+  })
+
+  it('reuses the wishing well design with stacked cards and a wish button', async () => {
+    const { wrapper } = await mountView()
+
+    expect(wrapper.find('.wishlist-page__bg-card--1').exists()).toBe(true)
+    expect(wrapper.find('.wishlist-page__bg-card--2').exists()).toBe(true)
+    expect(wrapper.get('.wish-button__trigger').find('img').exists()).toBe(true)
+  })
+
+  it('prompts guests to log in when they try to make a wish', async () => {
+    const { wrapper } = await mountView()
+    await wrapper.get('.wish-button__trigger').trigger('click')
+
+    expect(useLoginPromptStore().visible).toBe(true)
   })
 
   it('renders an empty state when there are no wishes', async () => {
