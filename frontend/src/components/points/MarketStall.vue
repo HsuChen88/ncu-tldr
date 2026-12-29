@@ -1,6 +1,4 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
-
 interface Produce {
   id: string
   name: string
@@ -20,41 +18,10 @@ const FRONT_ROW: Produce[] = [
   { id: 'tomato', name: '番茄', icon: '🍅', count: 5 },
   { id: 'carrot', name: '紅蘿蔔', icon: '🥕', count: 4 },
 ]
-
-const picked = ref<string | null>(null)
-const tilt = ref({ x: 0, y: 0 })
-
-const chalkboard = computed(() => {
-  const all = [...BACK_ROW, ...FRONT_ROW, { id: 'egg', name: '雞蛋', icon: '🥚', count: 0 }]
-  const item = all.find(p => p.id === picked.value)
-  return item ? `${item.name}・即將上架` : '今日砸貨 敬請期待'
-})
-
-function pick(id: string): void {
-  picked.value = picked.value === id ? null : id
-}
-
-function onPointerMove(event: PointerEvent): void {
-  const rect = (event.currentTarget as HTMLElement).getBoundingClientRect()
-  tilt.value = {
-    x: ((event.clientX - rect.left) / rect.width - 0.5) * 2,
-    y: ((event.clientY - rect.top) / rect.height - 0.5) * 2,
-  }
-}
-
-function onPointerLeave(): void {
-  tilt.value = { x: 0, y: 0 }
-}
 </script>
 
 <template>
-  <section
-    class="market"
-    aria-labelledby="market-title"
-    :style="{ '--tx': tilt.x, '--ty': tilt.y }"
-    @pointermove="onPointerMove"
-    @pointerleave="onPointerLeave"
-  >
+  <section class="market" aria-labelledby="market-title">
     <!-- 圖層 1：遠景街景 -->
     <div class="market__layer market__backdrop" aria-hidden="true">
       <span class="market__far-stall market__far-stall--a" />
@@ -78,80 +45,50 @@ function onPointerLeave(): void {
     <!-- 圖層 4：後排貨架 -->
     <div class="market__layer market__back-shelf">
       <span class="market__plank" aria-hidden="true" />
-      <button
+      <span
         v-for="item in BACK_ROW"
         :key="item.id"
-        type="button"
         class="market__basket"
-        :class="{ 'market__basket--picked': picked === item.id }"
-        :aria-pressed="picked === item.id"
-        :aria-label="`${item.name}，即將上架`"
+        role="img"
+        :aria-label="item.name"
         data-test="produce"
-        @click="pick(item.id)"
       >
         <span class="market__pile" aria-hidden="true">
           <span v-for="n in item.count" :key="n" class="market__piece">{{ item.icon }}</span>
         </span>
-      </button>
+      </span>
     </div>
 
     <!-- 圖層 5：前排攤桌與木箱 -->
     <div class="market__layer market__counter">
       <div class="market__crates">
-        <button
-          type="button"
-          class="market__crate market__crate--eggs"
-          :class="{ 'market__crate--picked': picked === 'egg' }"
-          :aria-pressed="picked === 'egg'"
-          aria-label="雞蛋，即將上架"
-          data-test="produce"
-          @click="pick('egg')"
-        >
+        <span class="market__crate market__crate--eggs" data-test="produce">
           <span class="market__egg-tray" aria-hidden="true">
             <span v-for="n in 6" :key="n" class="market__egg" />
           </span>
           <span class="market__crate-label">雞蛋</span>
-        </button>
-        <button
+        </span>
+        <span
           v-for="item in FRONT_ROW"
           :key="item.id"
-          type="button"
           class="market__crate"
-          :class="{ 'market__crate--picked': picked === item.id }"
-          :aria-pressed="picked === item.id"
-          :aria-label="`${item.name}，即將上架`"
           data-test="produce"
-          @click="pick(item.id)"
         >
           <span class="market__pile market__pile--crate" aria-hidden="true">
             <span v-for="n in item.count" :key="n" class="market__piece">{{ item.icon }}</span>
           </span>
           <span class="market__crate-label">{{ item.name }}</span>
-        </button>
+        </span>
       </div>
       <div class="market__table" aria-hidden="true" />
-    </div>
-
-    <!-- 圖層 6：前景價格牌與小黑板 -->
-    <div class="market__layer market__foreground">
-      <div class="market__chalkboard" aria-live="polite" data-test="chalkboard">
-        {{ chalkboard }}
-      </div>
-      <div class="market__smash" aria-hidden="true">
-        <span class="market__price">原價</span>
-        <span class="market__stamp">砸！</span>
-      </div>
     </div>
   </section>
 </template>
 
 <style scoped>
 .market {
-  --tx: 0;
-  --ty: 0;
-
   position: relative;
-  min-height: 520px;
+  min-height: 480px;
   border-radius: 22px;
   overflow: hidden;
   background: linear-gradient(180deg, #ffe8c7 0%, #ffd59a 55%, #f2b974 100%);
@@ -163,14 +100,12 @@ function onPointerLeave(): void {
   position: absolute;
   left: 0;
   right: 0;
-  transition: transform 0.25s ease-out;
 }
 
-/* 每一層依深度位移不同距離，產生視差 */
+/* 由後往前疊五層，靠大小、陰影與飽和度做出遠近 */
 .market__backdrop {
   inset: 0;
   z-index: 0;
-  transform: translate(calc(var(--tx) * -4px), calc(var(--ty) * -2px));
 }
 
 .market__sign-layer {
@@ -178,7 +113,6 @@ function onPointerLeave(): void {
   z-index: 3;
   display: flex;
   justify-content: center;
-  transform: translate(calc(var(--tx) * 6px), calc(var(--ty) * 3px));
 }
 
 .market__awning {
@@ -189,7 +123,6 @@ function onPointerLeave(): void {
   box-shadow: 0 10px 12px rgba(0, 0, 0, 0.18);
   -webkit-mask: radial-gradient(18px at 18px 100%, transparent 98%, #000) 0 0 / 36px 100%;
   mask: radial-gradient(18px at 18px 100%, transparent 98%, #000) 0 0 / 36px 100%;
-  transform: translate(calc(var(--tx) * 3px), 0);
 }
 
 .market__back-shelf {
@@ -200,25 +133,13 @@ function onPointerLeave(): void {
   justify-content: center;
   gap: 18px;
   padding: 0 24px;
-  transform: translate(calc(var(--tx) * 8px), calc(var(--ty) * 4px)) scale(0.92);
+  transform: scale(0.92);
   filter: saturate(0.85);
 }
 
 .market__counter {
-  bottom: 70px;
+  bottom: 40px;
   z-index: 5;
-  transform: translate(calc(var(--tx) * 14px), calc(var(--ty) * 6px));
-}
-
-.market__foreground {
-  bottom: 10px;
-  z-index: 6;
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  padding: 0 34px 8px 18px;
-  pointer-events: none;
-  transform: translate(calc(var(--tx) * 22px), calc(var(--ty) * 10px));
 }
 
 /* ----- 遠景 ----- */
@@ -318,18 +239,17 @@ function onPointerLeave(): void {
 }
 
 .market__basket {
+  display: block;
   position: relative;
   z-index: 1;
   width: 104px;
   height: 64px;
-  border: 0;
   border-radius: 0 0 40px 40px;
   background:
     repeating-linear-gradient(45deg, rgba(0, 0, 0, 0.1) 0 3px, transparent 3px 8px),
     repeating-linear-gradient(-45deg, rgba(0, 0, 0, 0.1) 0 3px, transparent 3px 8px),
     #c9944f;
   box-shadow: inset 0 6px 8px rgba(0, 0, 0, 0.25), 0 6px 8px rgba(0, 0, 0, 0.2);
-  cursor: pointer;
 }
 
 /* ----- 堆疊的蔬果 ----- */
@@ -355,7 +275,6 @@ function onPointerLeave(): void {
 .market__piece {
   margin: 0 -4px -8px;
   filter: drop-shadow(0 3px 2px rgba(0, 0, 0, 0.3));
-  transition: transform var(--transition-normal);
 }
 
 .market__piece:nth-child(2n) {
@@ -364,11 +283,6 @@ function onPointerLeave(): void {
 
 .market__piece:nth-child(3n) {
   transform: rotate(10deg) translateY(-2px);
-}
-
-.market__basket--picked .market__piece,
-.market__crate--picked .market__piece {
-  transform: translateY(-6px) rotate(-6deg);
 }
 
 /* ----- 前排木箱 ----- */
@@ -382,17 +296,16 @@ function onPointerLeave(): void {
 }
 
 .market__crate {
+  display: block;
   position: relative;
   flex: 1 1 0;
   max-width: 120px;
   height: 78px;
-  border: 0;
   border-radius: 4px;
   background:
     linear-gradient(180deg, transparent 0 30%, rgba(0, 0, 0, 0.18) 30% 33%, transparent 33% 63%, rgba(0, 0, 0, 0.18) 63% 66%, transparent 66%),
     linear-gradient(90deg, #d9a462, #c68a45);
   box-shadow: inset 0 0 0 3px #a56d2c, 0 8px 10px rgba(0, 0, 0, 0.25);
-  cursor: pointer;
 }
 
 .market__crate-label {
@@ -407,18 +320,6 @@ function onPointerLeave(): void {
   font-weight: 800;
   color: #6d3e15;
   white-space: nowrap;
-}
-
-.market__basket:focus-visible,
-.market__crate:focus-visible {
-  outline: 3px solid #2f9a5a;
-  outline-offset: 3px;
-}
-
-.market__basket--picked,
-.market__crate--picked {
-  outline: 3px solid #ffd23f;
-  outline-offset: 3px;
 }
 
 /* 雞蛋盒：紙漿蛋盤＋一排雞蛋 */
@@ -452,54 +353,6 @@ function onPointerLeave(): void {
   box-shadow: 0 10px 14px rgba(0, 0, 0, 0.25);
 }
 
-/* ----- 前景 ----- */
-.market__chalkboard {
-  max-width: 62%;
-  padding: 10px 14px;
-  border: 5px solid #9b6a3a;
-  border-radius: 6px;
-  background: #2f3b33;
-  color: #f4f1e6;
-  font-size: var(--font-size-sm);
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  box-shadow: 0 8px 12px rgba(0, 0, 0, 0.3);
-  transform: rotate(-2deg);
-}
-
-.market__smash {
-  position: relative;
-  padding: 8px 14px;
-  border-radius: 4px;
-  background: #fffaf0;
-  box-shadow: 0 6px 10px rgba(0, 0, 0, 0.25);
-  transform: rotate(5deg);
-}
-
-.market__price {
-  font-size: var(--font-size-sm);
-  font-weight: 700;
-  color: #8a8a8a;
-  text-decoration: line-through 3px #d6392f;
-}
-
-.market__stamp {
-  position: absolute;
-  top: -22px;
-  right: -14px;
-  display: grid;
-  place-items: center;
-  width: 46px;
-  height: 46px;
-  border: 3px solid #d6392f;
-  border-radius: 50%;
-  color: #d6392f;
-  font-size: 1.1rem;
-  font-weight: 900;
-  transform: rotate(-16deg);
-  background: rgba(255, 250, 240, 0.85);
-}
-
 @media (max-width: 480px) {
   .market__basket {
     width: 84px;
@@ -508,17 +361,6 @@ function onPointerLeave(): void {
   .market__pile--crate {
     width: 84px;
     font-size: 24px;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .market__layer {
-    transform: none !important;
-    transition: none;
-  }
-
-  .market__piece {
-    transition: none;
   }
 }
 </style>

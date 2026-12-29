@@ -66,14 +66,12 @@ describe('pointsShopView', () => {
     expect(display()).toBe('餘額 1,200 點')
   })
 
-  it('shows a picked market item on the chalkboard', async () => {
+  it('renders the market stall as a static display', async () => {
     const wrapper = mount(PointsShopView)
     await flushPromises()
-    const board = () => wrapper.get('[data-test="chalkboard"]').text()
-    expect(board()).toBe('今日砸貨 敬請期待')
-    await wrapper.get('[aria-label="雞蛋，即將上架"]').trigger('click')
-    expect(board()).toBe('雞蛋・即將上架')
-    await wrapper.get('[aria-label="青菜，即將上架"]').trigger('click')
-    expect(board()).toBe('青菜・即將上架')
+    const market = wrapper.get('.market')
+    expect(market.findAll('[data-test="produce"]')).toHaveLength(7)
+    expect(market.findAll('button')).toHaveLength(0)
+    expect(market.text()).not.toContain('原價')
   })
 })
