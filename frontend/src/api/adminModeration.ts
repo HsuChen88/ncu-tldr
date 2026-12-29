@@ -88,6 +88,9 @@ export interface CreditSuggestionPage {
 export interface UserCredit {
   confirmedPenalties: number
   suggestedPenalties: number
+  /** 起始 100，每筆確認的扣分建議扣 20，下限 0 */
+  creditScore: number
+  pointsBalance: number
 }
 
 export interface ModerationStats {
