@@ -6,15 +6,17 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
 
-POINT_REASON_CODES = ("review_base", "review_specific", "first_writer")
+POINT_REASON_CODES = ("review_base", "review_specific", "first_writer", "shop_purchase")
+REVIEW_REASON_CODES = ("review_base", "review_specific", "first_writer")
 POINT_REVOKE_SOURCES = ("system", "admin")
 
 
 class PointLedgerEntry(Base):
-    """Append-only review points ledger. A balance is the sum of a user's ``amount``.
+    """Append-only points ledger. A balance is the sum of a user's ``amount``.
 
-    A grant has ``reverses_entry_id`` NULL and a positive amount. A revocation is a new row with
-    the negated amount that points at the grant it cancels; rows are never updated.
+    A review grant has ``reverses_entry_id`` NULL and a positive amount. A revocation is a new row
+    with the negated amount that points at the grant it cancels. A shop purchase is a negative row
+    with ``reason_code = 'shop_purchase'`` and is never reversed. Rows are never updated.
     """
 
     __tablename__ = "point_ledger_entries"
@@ -34,13 +36,14 @@ class PointLedgerEntry(Base):
 
     __table_args__ = (
         CheckConstraint(
-            "reason_code IN ('review_base', 'review_specific', 'first_writer')",
+            "reason_code IN ('review_base', 'review_specific', 'first_writer', 'shop_purchase')",
             name="ck_point_ledger_entries_reason_code",
         ),
         CheckConstraint("amount <> 0", name="ck_point_ledger_entries_amount_nonzero"),
         CheckConstraint(
-            "(reverses_entry_id IS NULL AND revoke_source IS NULL AND amount > 0)"
-            " OR (reverses_entry_id IS NOT NULL AND revoke_source IN ('system', 'admin') AND amount < 0)",
+            "(reverses_entry_id IS NULL AND revoke_source IS NULL AND (amount > 0) = (reason_code <> 'shop_purchase'))"
+            " OR (reverses_entry_id IS NOT NULL AND revoke_source IN ('system', 'admin') AND amount < 0"
+            " AND reason_code <> 'shop_purchase')",
             name="ck_point_ledger_entries_grant_or_reversal",
         ),
         # A grant can be reversed at most once.

@@ -208,6 +208,17 @@ erDiagram
         TIMESTAMPTZ created_at              "NOT NULL, default now()"
     }
 
+    shop_purchases {
+        BIGINT      id                  PK  "identity"
+        UUID        user_id             FK  "NOT NULL → users.id CASCADE"
+        TEXT        product_id              "NOT NULL"
+        TEXT        product_name            "NOT NULL"
+        INT         price                   "NOT NULL, > 0"
+        BIGINT      ledger_entry_id     FK  "NOT NULL, unique → point_ledger_entries.id"
+        UUID        request_id              "NOT NULL, unique per user"
+        TIMESTAMPTZ created_at              "NOT NULL, default now()"
+    }
+
     comments {
         INT         id                  PK  "autoincrement"
         INT         course_id           FK  "NOT NULL → courses.id CASCADE"
@@ -340,6 +351,8 @@ erDiagram
     users                   ||--o{ point_ledger_entries        : "earns"
     reviews                 |o--o{ point_ledger_entries        : "rewarded by"
     point_ledger_entries    |o--o| point_ledger_entries        : "reverses"
+    users                   ||--o{ shop_purchases              : "buys"
+    point_ledger_entries    ||--o| shop_purchases              : "pays for"
     comments                ||--o{ comment_reactions           : "receives"
     comments                |o--o{ comments                    : "replies to (parent_id)"
 ```
@@ -385,14 +398,22 @@ The account credit score is not stored: it is `credit_score_initial` minus
 
 ### `point_ledger_entries` Table
 
-Append-only review points ledger (rules in `docs/ai_review_trust_design.md`). A user's balance is
-the sum of `amount`. `reason_code` is `review_base | review_specific | first_writer`. A grant has a
-positive `amount` and NULL `reverses_entry_id` / `revoke_source`; a revocation is a new row with
-the negated amount, `reverses_entry_id` pointing at the grant, and `revoke_source` `system` or
-`admin`. Rows are never updated; the unique `reverses_entry_id` index lets a grant be reversed at
+Append-only points ledger (rules in `docs/ai_review_trust_design.md`). A user's balance is the sum
+of `amount` and may be negative. `reason_code` is `review_base | review_specific | first_writer |
+shop_purchase`. A review grant has a positive `amount` and NULL `reverses_entry_id` /
+`revoke_source`; a revocation is a new row with the negated amount, `reverses_entry_id` pointing at
+the grant, and `revoke_source` `system` or `admin`. A `shop_purchase` row is a negative debit with
+NULL `reverses_entry_id` and is never reversed (migration v41). Rows are never updated; the unique `reverses_entry_id` index lets a grant be reversed at
 most once. A grant is live when no row reverses it. Granting a review's points takes the review row
 lock; granting `first_writer` also takes a transaction advisory lock on the course so a course has
 at most one live `first_writer` grant.
+
+### `shop_purchases` Table
+
+One row per points-shop purchase; `product_name` and `price` are snapshots of the code-defined
+catalog at purchase time. `ledger_entry_id` is the matching `shop_purchase` debit. `(user_id,
+request_id)` is unique so a resent purchase request is charged once. Purchases take a row lock on
+the buyer's `users` row so concurrent purchases cannot spend the same balance.
 
 ### `system_maintenance` Table
 
@@ -439,6 +460,8 @@ Reaction values in `review_reactions.reaction` and `comment_reactions.reaction` 
 | `point_ledger_entries` | `idx_point_ledger_entries_user_id` | `user_id`, `created_at` |
 | `point_ledger_entries` | `idx_point_ledger_entries_review_id` | `review_id` |
 | `point_ledger_entries` | `idx_point_ledger_entries_course_reason` | `course_id`, `reason_code` |
+| `shop_purchases` | `uq_shop_purchases_user_request` | `user_id`, `request_id` (unique) |
+| `shop_purchases` | `idx_shop_purchases_user_created` | `user_id`, `created_at` |
 | `comments` | `idx_comments_course_id_is_deleted` | `course_id`, `is_deleted` |
 | `refresh_tokens` | `idx_refresh_tokens_token_hash` | `token_hash` (unique) |
 | `course_times` | `idx_course_times_lookup` | `day`, `period` |
@@ -558,6 +581,7 @@ listing, threading, ownership, and vote lookup.
 | `review_moderation_jobs` → `review_moderation_actions.job_id`, `credit_adjustment_suggestions.job_id` | `SET NULL` |
 | `users` → `credit_adjustment_suggestions.user_id` | `CASCADE` |
 | `users` → `point_ledger_entries.user_id` | `CASCADE`; `created_by_user_id` → `SET NULL` |
+| `users` → `shop_purchases.user_id` | `CASCADE` |
 | `reviews`, `courses` → `point_ledger_entries.review_id` / `course_id` | `SET NULL` (ledger rows are kept) |
 | `users` → `review_moderation_actions.actor_user_id`, `credit_adjustment_suggestions.decided_by_user_id` / `revoked_by_user_id` | `SET NULL` |
 | `users` → `posts.user_id` | `SET NULL` (article is preserved) |

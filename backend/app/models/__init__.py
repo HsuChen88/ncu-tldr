@@ -21,6 +21,7 @@ from app.models.review import Review
 from app.models.review_moderation_action import ReviewModerationAction
 from app.models.review_moderation_job import ReviewModerationJob
 from app.models.review_reaction import ReviewReaction
+from app.models.shop_purchase import ShopPurchase
 from app.models.system_maintenance import SystemMaintenance
 from app.models.teacher import Teacher
 from app.models.user import User
@@ -50,6 +51,7 @@ __all__ = [
     "ReviewModerationAction",
     "ReviewModerationJob",
     "ReviewReaction",
+    "ShopPurchase",
     "SystemMaintenance",
     "Teacher",
     "User",
