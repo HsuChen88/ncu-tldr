@@ -3,16 +3,20 @@ import type { CreditSuggestionStatus, ReviewStatus } from '@/api/adminModeration
 import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import CourseSyncPanel from '@/components/admin/CourseSyncPanel.vue'
+import CreditScorePanel from '@/components/admin/CreditScorePanel.vue'
 import CreditSuggestionsPanel from '@/components/admin/CreditSuggestionsPanel.vue'
 import ErrorReportsPanel from '@/components/admin/ErrorReportsPanel.vue'
 import MaintenancePanel from '@/components/admin/MaintenancePanel.vue'
 import ModerationOverviewPanel from '@/components/admin/ModerationOverviewPanel.vue'
+import PointsLedgerPanel from '@/components/admin/PointsLedgerPanel.vue'
 import ReviewModerationPanel from '@/components/admin/ReviewModerationPanel.vue'
 
 const TABS = [
   { id: 'overview', label: '總覽' },
   { id: 'reviews', label: '評論審查' },
   { id: 'credits', label: '扣分建議' },
+  { id: 'scores', label: '信用分數' },
+  { id: 'points', label: '積分帳本' },
   { id: 'errors', label: '錯誤回報' },
   { id: 'course-sync', label: '課程同步' },
   { id: 'maintenance', label: '維護模式' },
@@ -47,12 +51,16 @@ const creditStatus = computed<CreditSuggestionStatus>(() => {
   return requested && CREDIT_STATUSES.includes(requested) ? requested : 'suggested'
 })
 
-function goTo(tab: TabId, status?: string): void {
+const selectedUser = computed(() => queryString(route.query.user))
+
+function goTo(tab: TabId, status?: string, user?: string): void {
   const query: Record<string, string> = {}
   if (tab !== 'overview')
     query.tab = tab
   if (status)
     query.status = status
+  if (user)
+    query.user = user
   router.replace({ query })
 }
 
@@ -122,6 +130,17 @@ function openFromOverview(tab: 'reviews' | 'credits', status: string): void {
         v-else-if="activeTab === 'credits'"
         :status="creditStatus"
         @update:status="goTo('credits', $event)"
+        @open-user="goTo('points', undefined, $event)"
+      />
+      <CreditScorePanel
+        v-else-if="activeTab === 'scores'"
+        :user-id="selectedUser"
+        @update:user-id="goTo('scores', undefined, $event)"
+      />
+      <PointsLedgerPanel
+        v-else-if="activeTab === 'points'"
+        :user-id="selectedUser"
+        @update:user-id="goTo('points', undefined, $event)"
       />
       <ErrorReportsPanel v-else-if="activeTab === 'errors'" />
       <CourseSyncPanel v-else-if="activeTab === 'course-sync'" />

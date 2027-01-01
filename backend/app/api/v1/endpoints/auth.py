@@ -16,7 +16,9 @@ from app.schemas.auth import (
     ResendVerificationRequest,
     UserOut,
 )
+from app.schemas.points import MyPointsOut
 from app.schemas.review import MyReviewOut
+from app.services import review_points_service
 from app.services.auth_service import AuthTokens, auth_service
 from app.services.review_service import review_service
 
@@ -124,6 +126,16 @@ async def my_reviews(
 ):
     logger.debug("My-reviews endpoint called user_id=%s", current_user.id)
     return await review_service.list_my_reviews(db, current_user)
+
+
+@router.get("/me/points", response_model=MyPointsOut, response_model_by_alias=True)
+async def my_points(
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    return await review_points_service.my_points(db, current_user.id, limit=limit, offset=offset)
 
 
 @router.get("/me", response_model=UserOut)

@@ -116,7 +116,7 @@ describe('courseAISummary', () => {
       props: { summary: undefined },
     })
     expect(wrapper.text()).toContain('尚無評價')
-    expect(wrapper.text()).toContain('你是第一個留下修課經驗的人')
+    expect(wrapper.text()).toContain('評價通過審核後可額外獲得積分')
   })
 
   it('renders write review button in empty state', () => {

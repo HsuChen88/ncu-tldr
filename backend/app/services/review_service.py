@@ -14,6 +14,7 @@ from app.repositories.review_repo import review_repo
 from app.schemas.reaction import ReactionResponse
 from app.schemas.review import CourseCommentOut, MyReviewOut, RatingsOut, ReviewCreate, ReviewUpdate
 from app.services.review_moderation_service import enqueue_moderation_job, request_moderation
+from app.services.review_points_service import reconcile_review_points
 
 logger = logging.getLogger(__name__)
 
@@ -122,6 +123,7 @@ class ReviewService:
             textbook=data.textbook,
         )
         job_id = await request_moderation(db, review, previous_status=None)
+        await reconcile_review_points(db, review)
         # Build the response before commit/enqueue: a failed enqueue rolls the session back.
         out = _review_to_out(review, course.title, str(user.id))
         review_id, user_id = review.id, user.id
@@ -195,6 +197,7 @@ class ReviewService:
             review.version += 1
             await db.flush()
             job_id = await request_moderation(db, review, previous_status=previous_status)
+            await reconcile_review_points(db, review)
         else:
             await db.flush()
         reactions = await review_repo.get_user_reactions(db, user_id=user.id, review_ids=[review.id])
@@ -291,6 +294,9 @@ class ReviewService:
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail=f"Review {review_id} not found",
             )
+        review = await db.get(Review, review_id)
+        if review is not None:
+            await reconcile_review_points(db, review)
         logger.info("Soft delete review succeeded review_id=%s user_id=%s", review_id, user.id)
 
 

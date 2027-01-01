@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.credit_adjustment_suggestion import CreditAdjustmentSuggestion
 from app.models.review import Review
+from app.repositories.point_ledger_repo import point_ledger_repo
 from app.repositories.review_moderation_admin_repo import review_moderation_admin_repo as repo
 from app.schemas.review_moderation import (
     CreditSuggestionCounts,
@@ -27,6 +28,8 @@ from app.schemas.review_moderation import (
     UserCreditOut,
     VersionCount,
 )
+from app.services import credit_score_service
+from app.services.review_points_service import reconcile_review_points
 
 logger = logging.getLogger(__name__)
 
@@ -130,6 +133,7 @@ class ReviewModerationAdminService:
         rejected_ids: list[int] = []
         if new_status == "accepted":
             revoked_ids, rejected_ids = await self._withdraw_penalties(db, review.id, admin_id=admin_id, now=now, note=note)
+        await reconcile_review_points(db, review)
         logger.info(
             "Manual moderation decision review_id=%s from=%s to=%s admin_id=%s revoked_suggestion_ids=%s rejected_suggestion_ids=%s",
             review.id,
@@ -158,6 +162,7 @@ class ReviewModerationAdminService:
                 suggestion.revoked_by_user_id = admin_id
                 suggestion.revoked_at = now
                 suggestion.revoke_reason = f"{reason}: {note}" if note else reason
+                await credit_score_service.reverse_penalty(db, suggestion, actor=admin_id, note=suggestion.revoke_reason)
                 revoked_ids.append(suggestion.id)
             else:
                 suggestion.status = "rejected"
@@ -279,6 +284,8 @@ class ReviewModerationAdminService:
         suggestion.decided_at = suggestion.updated_at
         suggestion.decision_note = note
         await db.flush()
+        if confirm:
+            await credit_score_service.record_penalty(db, suggestion, actor=admin_id)
         logger.info("Credit suggestion %s id=%s admin_id=%s", suggestion.status, suggestion_id, admin_id)
         return await self._suggestion_view(db, suggestion_id)
 
@@ -288,6 +295,7 @@ class ReviewModerationAdminService:
         suggestion.revoked_at = suggestion.updated_at
         suggestion.revoke_reason = reason
         await db.flush()
+        await credit_score_service.reverse_penalty(db, suggestion, actor=admin_id, note=reason)
         logger.info("Credit suggestion revoked id=%s admin_id=%s", suggestion_id, admin_id)
         return await self._suggestion_view(db, suggestion_id)
 
@@ -295,7 +303,12 @@ class ReviewModerationAdminService:
         if not await repo.user_exists(db, user_id):
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"User {user_id} not found")
         counts = await repo.credit_counts(db, user_id)
-        return UserCreditOut(confirmed_penalties=counts.get("confirmed", 0), suggested_penalties=counts.get("suggested", 0))
+        return UserCreditOut(
+            confirmed_penalties=counts.get("confirmed", 0),
+            suggested_penalties=counts.get("suggested", 0),
+            credit_score=await credit_score_service.current_score(db, user_id),
+            points_balance=await point_ledger_repo.balance(db, user_id),
+        )
 
 
 review_moderation_admin_service = ReviewModerationAdminService()

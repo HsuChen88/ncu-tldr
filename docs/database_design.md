@@ -193,6 +193,46 @@ erDiagram
         TIMESTAMPTZ updated_at              "NOT NULL, default now()"
     }
 
+    point_ledger_entries {
+        BIGINT      id                  PK  "identity"
+        UUID        user_id             FK  "NOT NULL → users.id CASCADE"
+        INT         amount                  "NOT NULL, <> 0"
+        TEXT        reason_code             "NOT NULL"
+        INT         review_id           FK  "nullable → reviews.id SET NULL"
+        INT         review_version          "nullable"
+        INT         course_id           FK  "nullable → courses.id SET NULL"
+        BIGINT      reverses_entry_id   FK  "nullable, unique → point_ledger_entries.id"
+        TEXT        revoke_source           "nullable"
+        TEXT        note                    "nullable"
+        UUID        created_by_user_id  FK  "nullable → users.id SET NULL"
+        TIMESTAMPTZ created_at              "NOT NULL, default now()"
+    }
+
+    credit_ledger_entries {
+        BIGINT      id                  PK  "identity"
+        UUID        user_id             FK  "NOT NULL → users.id CASCADE"
+        TEXT        reason_code             "NOT NULL"
+        INT         requested_delta         "NOT NULL"
+        INT         applied_delta           "NOT NULL"
+        INT         score_after             "NOT NULL, >= 0"
+        BIGINT      suggestion_id       FK  "nullable → credit_adjustment_suggestions.id SET NULL"
+        BIGINT      reverses_entry_id   FK  "nullable, unique → credit_ledger_entries.id"
+        TEXT        note                    "nullable"
+        UUID        created_by_user_id  FK  "nullable → users.id SET NULL"
+        TIMESTAMPTZ created_at              "NOT NULL, default now()"
+    }
+
+    shop_purchases {
+        BIGINT      id                  PK  "identity"
+        UUID        user_id             FK  "NOT NULL → users.id CASCADE"
+        TEXT        product_id              "NOT NULL"
+        TEXT        product_name            "NOT NULL"
+        INT         price                   "NOT NULL, > 0"
+        BIGINT      ledger_entry_id     FK  "NOT NULL, unique → point_ledger_entries.id"
+        UUID        request_id              "NOT NULL, unique per user"
+        TIMESTAMPTZ created_at              "NOT NULL, default now()"
+    }
+
     comments {
         INT         id                  PK  "autoincrement"
         INT         course_id           FK  "NOT NULL → courses.id CASCADE"
@@ -336,6 +376,14 @@ erDiagram
     review_moderation_jobs  |o--o{ review_moderation_actions   : "referenced by"
     review_moderation_jobs  |o--o{ credit_adjustment_suggestions : "referenced by"
     users                   ||--o{ credit_adjustment_suggestions : "subject of"
+    users                   ||--o{ point_ledger_entries        : "earns"
+    reviews                 |o--o{ point_ledger_entries        : "rewarded by"
+    point_ledger_entries    |o--o| point_ledger_entries        : "reverses"
+    users                   ||--o{ shop_purchases              : "buys"
+    point_ledger_entries    ||--o| shop_purchases              : "pays for"
+users                   ||--o{ credit_ledger_entries       : "scored by"
+credit_adjustment_suggestions |o--o{ credit_ledger_entries : "applied as"
+credit_ledger_entries   |o--o| credit_ledger_entries       : "reverses"
     comments                ||--o{ comment_reactions           : "receives"
     comments                |o--o{ comments                    : "replies to (parent_id)"
     course_sync_snapshots   |o--o{ course_sync_runs            : "applied by"
@@ -377,6 +425,40 @@ text or review text. `enqueued_at IS NULL` on a `pending` row means it still nee
 penalties (`suggested | confirmed | rejected | revoked`); a suggestion has no effect until a
 human confirms it. The partial unique index `uq_credit_suggestions_review_active` allows at
 most one `suggested` or `confirmed` row per review, so a review can never carry two penalties.
+Confirming a suggestion writes a `penalty` row to `credit_ledger_entries`; revoking a confirmed
+one writes its reversal.
+
+### `point_ledger_entries` Table
+
+Append-only points ledger (rules in `docs/ai_review_trust_design.md`). A user's balance is the sum
+of `amount` and may be negative. `reason_code` is `review_base | review_specific | first_writer |
+shop_purchase`. A review grant has a positive `amount` and NULL `reverses_entry_id` /
+`revoke_source`; a revocation is a new row with the negated amount, `reverses_entry_id` pointing at
+the grant, and `revoke_source` `system` or `admin`. A `shop_purchase` row is a negative debit with
+NULL `reverses_entry_id` and is never reversed (migration v42). Rows are never updated; the unique `reverses_entry_id` index lets a grant be reversed at
+most once. A grant is live when no row reverses it. Granting a review's points takes the review row
+lock; granting `first_writer` also takes a transaction advisory lock on the course so a course has
+at most one live `first_writer` grant.
+
+### `credit_ledger_entries` Table
+
+Append-only account credit ledger (rules in `docs/ai_review_trust_design.md`, migration v43). Each
+row records the `requested_delta`, the `applied_delta` after clamping to `0..credit_score_max`, and
+the resulting `score_after`. A user's current score is the `score_after` of their highest `id`, or
+`credit_score_initial` when they have no rows. `reason_code` is `penalty` (from a confirmed
+`credit_adjustment_suggestions` row, `suggestion_id` set) or `admin_adjustment` (manual, `note`
+required). A reversal is a new row with the same `reason_code`, `reverses_entry_id` pointing at the
+cancelled row, the negated `applied_delta` as its request, and a required `note`. Rows are never
+updated. Unique indexes allow one reversal per row and one non-reversal `penalty` per suggestion.
+Every write takes a row lock on the user's `users` row so changes apply to the latest score. The
+migration replays existing confirmations and revocations in time order.
+
+### `shop_purchases` Table
+
+One row per points-shop purchase; `product_name` and `price` are snapshots of the code-defined
+catalog at purchase time. `ledger_entry_id` is the matching `shop_purchase` debit. `(user_id,
+request_id)` is unique so a resent purchase request is charged once. Purchases take a row lock on
+the buyer's `users` row so concurrent purchases cannot spend the same balance.
 
 ### `system_maintenance` Table
 
@@ -419,6 +501,15 @@ Reaction values in `review_reactions.reaction` and `comment_reactions.reaction` 
 | `review_moderation_actions` | `idx_review_moderation_actions_review_id` | `review_id` |
 | `credit_adjustment_suggestions` | `uq_credit_suggestions_review_active` | `review_id` (unique, partial: `status IN ('suggested', 'confirmed')`) |
 | `credit_adjustment_suggestions` | `idx_credit_suggestions_user_id` | `user_id` |
+| `point_ledger_entries` | `uq_point_ledger_entries_reverses` | `reverses_entry_id` (unique) |
+| `point_ledger_entries` | `idx_point_ledger_entries_user_id` | `user_id`, `created_at` |
+| `point_ledger_entries` | `idx_point_ledger_entries_review_id` | `review_id` |
+| `point_ledger_entries` | `idx_point_ledger_entries_course_reason` | `course_id`, `reason_code` |
+| `credit_ledger_entries` | `uq_credit_ledger_entries_reverses` | `reverses_entry_id` (unique) |
+| `credit_ledger_entries` | `uq_credit_ledger_entries_suggestion_penalty` | `suggestion_id` (unique, `WHERE reverses_entry_id IS NULL`) |
+| `credit_ledger_entries` | `idx_credit_ledger_entries_user_id` | `user_id`, `id` |
+| `shop_purchases` | `uq_shop_purchases_user_request` | `user_id`, `request_id` (unique) |
+| `shop_purchases` | `idx_shop_purchases_user_created` | `user_id`, `created_at` |
 | `comments` | `idx_comments_course_id_is_deleted` | `course_id`, `is_deleted` |
 | `refresh_tokens` | `idx_refresh_tokens_token_hash` | `token_hash` (unique) |
 | `course_times` | `idx_course_times_lookup` | `day`, `period` |
@@ -551,6 +642,11 @@ listing, threading, ownership, and vote lookup.
 | `reviews` → `review_moderation_jobs`, `review_moderation_actions`, `credit_adjustment_suggestions` | `CASCADE` |
 | `review_moderation_jobs` → `review_moderation_actions.job_id`, `credit_adjustment_suggestions.job_id` | `SET NULL` |
 | `users` → `credit_adjustment_suggestions.user_id` | `CASCADE` |
+| `users` → `point_ledger_entries.user_id` | `CASCADE`; `created_by_user_id` → `SET NULL` |
+| `users` → `shop_purchases.user_id` | `CASCADE` |
+| `users` → `credit_ledger_entries.user_id` | `CASCADE`; `created_by_user_id` → `SET NULL` |
+| `credit_adjustment_suggestions` → `credit_ledger_entries.suggestion_id` | `SET NULL` (ledger rows are kept) |
+| `reviews`, `courses` → `point_ledger_entries.review_id` / `course_id` | `SET NULL` (ledger rows are kept) |
 | `users` → `review_moderation_actions.actor_user_id`, `credit_adjustment_suggestions.decided_by_user_id` / `revoked_by_user_id` | `SET NULL` |
 | `users` → `posts.user_id` | `SET NULL` (article is preserved) |
 | `posts` → `post_comments` | `CASCADE` |

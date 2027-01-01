@@ -146,7 +146,7 @@ function handleSubmitReview(payload: SubmitReviewInput) {
           尚無評價
         </h4>
         <p class="ai-summary__empty-text">
-          你是第一個留下修課經驗的人，第一個撰寫的人可獲得最多積分！
+          成為第一個留下修課經驗的人，評價通過審核後可額外獲得積分！
         </p>
         <button class="ai-summary__empty-btn" type="button" @click="openReviewForm">
           撰寫評價
