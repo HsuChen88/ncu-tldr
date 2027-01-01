@@ -1,10 +1,10 @@
 # Daily during course-selection months. Keep the months in step with COURSE_SYNC_MONTHS
-# (backend setting, default 2,5,9,12), which drives the admin console's overdue warning.
+# (backend setting, default 1,2,5,9,12), which drives the admin console's overdue warning.
 [Unit]
-Description=Run the NCU-TLDR course sync daily in February, May, September and December
+Description=Run the NCU-TLDR course sync daily in January, February, May, September and December
 
 [Timer]
-OnCalendar=*-02,05,09,12-* 03:23:00 Asia/Taipei
+OnCalendar=*-01,02,05,09,12-* 03:23:00 Asia/Taipei
 RandomizedDelaySec=10min
 # Catch up once after the host was down at the scheduled time.
 Persistent=true

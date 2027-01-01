@@ -47,7 +47,7 @@ function page(overrides: Partial<CourseSyncRunPage> = {}): CourseSyncRunPage {
       inSeason: true,
       overdue: false,
       overdueAfterHours: 36,
-      seasonMonths: [2, 5, 9, 12],
+      seasonMonths: [1, 2, 5, 9, 12],
     },
     ...overrides,
   }
@@ -70,7 +70,7 @@ describe('courseSyncPanel', () => {
     expect(runs[0]!.text()).toContain('ETIMEDOUT cis.ncu.edu.tw')
     expect(runs[0]!.text()).toContain('已寄出通知')
     expect(runs[1]!.text()).toContain('courses 2266')
-    expect(wrapper.text()).toContain('目前為排程月份（2 月、5 月、9 月、12 月）')
+    expect(wrapper.text()).toContain('目前為排程月份（1 月、2 月、5 月、9 月、12 月）')
     expect(wrapper.find('[role="alert"]').exists()).toBe(false)
   })
 

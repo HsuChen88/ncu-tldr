@@ -40,7 +40,7 @@ class Settings(BaseSettings):
     # Course sync (ADR 0003). Comma-separated; empty sends no alert mail.
     course_sync_alert_emails: str = Field(default="")
     # Months (Asia/Taipei) the host timer runs daily; keep in step with deploy/systemd.
-    course_sync_months: str = Field(default="2,5,9,12")
+    course_sync_months: str = Field(default="1,2,5,9,12")
     # In those months, the admin console flags a sync older than this.
     course_sync_overdue_hours: int = Field(default=36)
 

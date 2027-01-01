@@ -73,7 +73,7 @@ class TestListRuns:
         # The failed fetch does not count as the last success.
         last_success = datetime.fromisoformat(body["health"]["lastSuccessAt"])
         assert datetime.now(UTC) - last_success > timedelta(hours=47)
-        assert body["health"]["seasonMonths"] == [2, 5, 9, 12]
+        assert body["health"]["seasonMonths"] == [1, 2, 5, 9, 12]
 
     @pytest.mark.asyncio
     async def test_limit_and_offset_page_the_list(self, client: AsyncClient, db: AsyncSession, verification_token: Callable[[], str], runs):
@@ -86,7 +86,7 @@ class TestListRuns:
 
 
 class TestHealth:
-    settings = get_settings().model_copy(update={"course_sync_months": "2,5,9,12", "course_sync_overdue_hours": 36})
+    settings = get_settings().model_copy(update={"course_sync_months": "1,2,5,9,12", "course_sync_overdue_hours": 36})
 
     def test_a_recent_success_in_season_is_not_overdue(self):
         now = datetime(2027, 2, 10, 4, tzinfo=UTC)
@@ -106,5 +106,7 @@ class TestHealth:
         assert not health.in_season and not health.overdue
 
     def test_the_season_follows_campus_time(self):
-        # 2027-01-31 17:00 UTC is already February 1st in Taipei.
-        assert sync_health(None, now=datetime(2027, 1, 31, 17, tzinfo=UTC), settings=self.settings).in_season
+        # 2027-02-28 17:00 UTC is already March 1st in Taipei, outside the season.
+        assert not sync_health(None, now=datetime(2027, 2, 28, 17, tzinfo=UTC), settings=self.settings).in_season
+        # 2026-12-31 17:00 UTC is already January 1st in Taipei, still inside it.
+        assert sync_health(None, now=datetime(2026, 12, 31, 17, tzinfo=UTC), settings=self.settings).in_season
