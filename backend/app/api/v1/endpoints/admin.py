@@ -10,7 +10,7 @@ from app.deps.arq import ArqDep
 from app.deps.auth import get_current_admin
 from app.models.user import User
 from app.repositories.course_sync_run_repo import course_sync_run_repo
-from app.schemas.course_sync import SyncRunOut
+from app.schemas.course_sync import CourseSyncRunPage, SyncRunOut
 from app.schemas.error_report import (
     ErrorReportOut,
     ErrorReportPage,
@@ -19,6 +19,7 @@ from app.schemas.error_report import (
     ErrorReportUpdate,
 )
 from app.schemas.system_maintenance import MaintenanceSettings, MaintenanceUpdate
+from app.services.course_sync_admin_service import course_sync_admin_service
 from app.services.error_report_service import error_report_service
 from app.services.system_maintenance_service import system_maintenance_service
 
@@ -73,6 +74,18 @@ async def get_sync_run(job_id: str, db: AsyncSession = Depends(get_db)):
     if run is None:
         return SyncRunOut(job_id=job_id, status="queued")
     return SyncRunOut.model_validate(run)
+
+
+@router.get("/course-sync/runs", response_model=CourseSyncRunPage, response_model_by_alias=True)
+async def list_course_sync_runs(
+    limit: int = Query(default=20, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    db: AsyncSession = Depends(get_db),
+    admin: User = Depends(get_current_admin),
+):
+    """Newest-first course sync runs, with whether the data is as fresh as scheduled."""
+    logger.debug("List course sync runs endpoint admin_id=%s", admin.id)
+    return await course_sync_admin_service.list_runs(db, limit=limit, offset=offset)
 
 
 @router.get("/error-reports", response_model=ErrorReportPage)
