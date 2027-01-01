@@ -99,3 +99,45 @@ export async function updateErrorReport(
     body: JSON.stringify(payload),
   })
 }
+
+export type CourseSyncStatus = 'running' | 'succeeded' | 'unchanged' | 'failed' | 'rejected'
+export type CourseSyncStage = 'fetch' | 'import'
+export type CourseSyncTrigger = 'scheduled' | 'manual'
+
+export interface CourseSyncRun {
+  id: number
+  status: CourseSyncStatus
+  stage: CourseSyncStage
+  trigger: CourseSyncTrigger
+  semester: string | null
+  sourceVersion: string | null
+  sourceUpdatedAt: string | null
+  snapshotId: number | null
+  affected: Record<string, number>
+  errorMessage: string | null
+  startedAt: string
+  finishedAt: string | null
+  notifiedAt: string | null
+}
+
+export interface CourseSyncHealth {
+  lastSuccessAt: string | null
+  inSeason: boolean
+  overdue: boolean
+  overdueAfterHours: number
+  seasonMonths: number[]
+}
+
+export interface CourseSyncRunPage {
+  items: CourseSyncRun[]
+  total: number
+  health: CourseSyncHealth
+}
+
+export async function listCourseSyncRuns(query: { limit?: number, offset?: number } = {}): Promise<CourseSyncRunPage> {
+  const params = new URLSearchParams({
+    limit: String(query.limit ?? 20),
+    offset: String(query.offset ?? 0),
+  })
+  return await request<CourseSyncRunPage>(`/api/v1/admin/course-sync/runs?${params.toString()}`)
+}

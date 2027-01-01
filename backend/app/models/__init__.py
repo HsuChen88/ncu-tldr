@@ -5,6 +5,7 @@ from app.models.course import Course
 from app.models.course_college import CourseCollege
 from app.models.course_department import CourseDepartment
 from app.models.course_sync_run import CourseSyncRun
+from app.models.course_sync_snapshot import CourseSyncSnapshot
 from app.models.course_teacher import CourseTeacher
 from app.models.course_time import CourseTime
 from app.models.credit_adjustment_suggestion import CreditAdjustmentSuggestion
@@ -38,6 +39,7 @@ __all__ = [
     "CourseCollege",
     "CourseDepartment",
     "CourseSyncRun",
+    "CourseSyncSnapshot",
     "CourseTeacher",
     "CourseTime",
     "CreditAdjustmentSuggestion",

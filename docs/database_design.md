@@ -286,17 +286,31 @@ erDiagram
         TIMESTAMPTZ last_update_time       "NOT NULL"
     }
 
-    course_sync_runs {
+    course_sync_snapshots {
         INT         id                  PK  "autoincrement"
-        TEXT        job_id              UK  "NOT NULL, arq job id"
+        TEXT        content_sha256      UK  "NOT NULL, sha256 of canonical data object"
         TEXT        semester                "nullable"
         TEXT        source_version          "nullable"
         TIMESTAMPTZ source_updated_at       "nullable"
-        TEXT        status                  "NOT NULL: running | succeeded | failed | rejected"
+        JSONB       payload                 "NOT NULL, the file as received"
+        TIMESTAMPTZ created_at              "NOT NULL, default now()"
+    }
+
+    course_sync_runs {
+        INT         id                  PK  "autoincrement"
+        TEXT        job_id              UK  "nullable, legacy arq job id"
+        INT         snapshot_id         FK  "nullable → course_sync_snapshots.id RESTRICT"
+        TEXT        stage                   "NOT NULL: fetch | import, default 'import'"
+        TEXT        trigger                 "NOT NULL: scheduled | manual, default 'manual'"
+        TEXT        semester                "nullable"
+        TEXT        source_version          "nullable"
+        TIMESTAMPTZ source_updated_at       "nullable"
+        TEXT        status                  "NOT NULL: running | succeeded | unchanged | failed | rejected"
         JSONB       affected                "NOT NULL, default '{}'"
         TEXT        error_message           "nullable"
         TIMESTAMPTZ started_at              "NOT NULL, default now()"
         TIMESTAMPTZ finished_at             "nullable"
+        TIMESTAMPTZ notified_at             "nullable"
     }
 
     error_reports {
@@ -372,6 +386,7 @@ credit_adjustment_suggestions |o--o{ credit_ledger_entries : "applied as"
 credit_ledger_entries   |o--o| credit_ledger_entries       : "reverses"
     comments                ||--o{ comment_reactions           : "receives"
     comments                |o--o{ comments                    : "replies to (parent_id)"
+    course_sync_snapshots   |o--o{ course_sync_runs            : "applied by"
 ```
 
 ---
@@ -507,6 +522,8 @@ Reaction values in `review_reactions.reaction` and `comment_reactions.reaction` 
 | `posts` | `idx_posts_board_created_id` | `board`, `created_at`, `id` |
 | `course_sync_runs` | `uq_course_sync_runs_job_id` | `job_id` (unique) |
 | `course_sync_runs` | `idx_course_sync_runs_started_at` | `started_at DESC` |
+| `course_sync_runs` | `idx_course_sync_runs_snapshot_id` | `snapshot_id` |
+| `course_sync_snapshots` | `uq_course_sync_snapshots_content_sha256` | `content_sha256` (unique) |
 
 ### `courses` Table
 
@@ -536,12 +553,24 @@ Tracks the current course-data version and the timestamp of the last sync from t
 
 ### `course_sync_runs` Table
 
-One row per course-sync attempt, written by `sync_courses_task` and read by
-`GET /api/v1/admin/sync/{job_id}` so the scheduled action can tell whether a sync
-succeeded. `status` is one of `running`, `succeeded`, `failed` or `rejected` — the last
-meaning the payload was refused before any write (a snapshot older than the stored
-`last_semester`), recorded so a working guard is distinguishable from a sync that never
-ran. `affected` holds the rows written per table.
+One row per course-sync attempt, written by the `app.cli.course_sync` CLI that the host
+timer runs (ADR 0003) and listed on the admin console's course-sync tab. `stage` says where
+the attempt stopped: `fetch` rows record a failure of ncu-course-fetcher itself, before any
+snapshot existed; `import` rows cover everything after the file was read.
+
+`status` is one of `running`, `succeeded`, `unchanged`, `failed` or `rejected`.
+`unchanged` is a success that wrote nothing because the snapshot matched the one last
+applied. `rejected` means the payload was refused before any write (a snapshot older than
+the stored `last_semester`), recorded so a working guard is distinguishable from a sync
+that never ran. `affected` holds the rows written per table. `notified_at` is set once the
+failure alert was sent. `job_id` is only present on runs from the retired HTTP/arq path.
+
+### `course_sync_snapshots` Table
+
+The archive of every distinct snapshot received, kept indefinitely. `content_sha256` hashes
+the canonical `data` object only — `meta.updatedAt` changes on every fetch, so including it
+would store an identical copy each day. `payload` is the whole file as received. Rows are
+never deleted while a run references them (`RESTRICT`).
 
 ### `posts` Table
 
