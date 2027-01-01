@@ -56,7 +56,7 @@ COMPOSE="docker compose -f docker-compose.yml -f docker-compose.dev.yml" \
    systemctl list-timers ncu-tldr-course-sync.timer
    ```
 
-timer 在每年 2、5、9、12 月的每天 03:23（Asia/Taipei）執行，並加上最多 10 分鐘的隨機延遲。主機在排定時間停機的話，開機後會補跑一次。
+timer 在每年 1、2、5、9、12 月的每天 03:23（Asia/Taipei）執行，並加上最多 10 分鐘的隨機延遲。主機在排定時間停機的話，開機後會補跑一次。
 
 **改選課月份時，以下兩處要一起改：**
 - timer 的 `OnCalendar`

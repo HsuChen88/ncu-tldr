@@ -12,7 +12,7 @@
 
 課程資料由 [`RogelioKG/ncu-course-fetcher`](https://github.com/RogelioKG/ncu-course-fetcher) 擷取 `cis.ncu.edu.tw` 的公開頁面產生 `all.json`。需求如下：
 
-- **頻率**：選課期間每天更新一次（時段、教室、異動）。選課月份為每年 2、5、9、12 月，其他時間視需要手動觸發。
+- **頻率**：選課期間每天更新一次（時段、教室、異動）。選課月份為每年 1、2、5、9、12 月，其他時間視需要手動觸發。
 - **可觀測**：同步失敗或被擋下時，要主動寄信給管理員，管理後台也要看得到結果。
 - **緊急管道**：上游或排程掛掉時，要能從本機檔案手動匯入。
 - **正式環境**：單一校內主機，可對外提供 HTTPS，也能主動對外連線（AGENTS.md 目標架構）。
@@ -30,7 +30,7 @@
 **fetcher 與 NCU-TLDR 部署在同一台主機，由 systemd timer 觸發一次性流程：**
 
 ```
-ncu-tldr-course-sync.timer（2、5、9、12 月每天 03:23 Asia/Taipei，Persistent）
+ncu-tldr-course-sync.timer（1、2、5、9、12 月每天 03:23 Asia/Taipei，Persistent）
   └─ deploy/course-sync/sync-courses.sh（flock 防止重疊）
        1. docker run ncu-course-fetcher（固定 commit SHA）→ 暫存目錄中的 all.json
           失敗 → course_sync report-failure --stage fetch（記錄並寄信）→ exit 1
@@ -59,7 +59,7 @@ ncu-tldr-course-sync.timer（2、5、9、12 月每天 03:23 Asia/Taipei，Persis
 
 - **全部保留在 PostgreSQL**，跟著每晚的備份一起備份，並可直接對應到 run。
 - **去重鍵**是 `data` 物件的正規化 JSON（`sort_keys`、緊湊分隔符號）取 sha256。`meta` 不納入計算，因為 `meta.updatedAt` 每次抓取都不同，納入的話每天都會多存一份內容相同的快照。
-- **容量實測**：2027-01-01 抓到的 115-2 快照原始大小 3.13 MB，經 TOAST 壓縮後存放只佔 1.43 MB。選課月份以外不會執行，選課月份內只有內容變動的那幾天會新增一份，所以一年的增長上限約為 4 個月 × 30 天 × 1.43 MB ≈ 170 MB，實際會遠低於此。
+- **容量實測**：2027-01-01 抓到的 115-2 快照原始大小 3.13 MB，經 TOAST 壓縮後存放只佔 1.43 MB。選課月份以外不會執行，選課月份內只有內容變動的那幾天會新增一份，所以一年的增長上限約為 5 個月 × 30 天 × 1.43 MB ≈ 215 MB，實際會遠低於此。
 
 ### 2.3 通知與可觀測性
 
@@ -67,7 +67,7 @@ ncu-tldr-course-sync.timer（2、5、9、12 月每天 03:23 Asia/Taipei，Persis
 - **本機不寄信**：設定留空時只寫 log，不寄信。本機開發應保持空白，符合 AGENTS.md「本機不寄真信」的要求。
 - **管理後台「課程同步」分頁**（`GET /api/v1/admin/course-sync/runs`，限 admin）：
   - 列出每次 run 的階段、狀態、各表影響列數、錯誤訊息與通知狀態。
-  - 在 `COURSE_SYNC_MONTHS`（預設 `2,5,9,12`）期間，最後一次成功同步如果超過 `COURSE_SYNC_OVERDUE_HOURS`（預設 36）小時，就顯示警示。這是為了補足寄信抓不到的情況：timer 根本沒有觸發時，不會寄出任何信。
+  - 在 `COURSE_SYNC_MONTHS`（預設 `1,2,5,9,12`）期間，最後一次成功同步如果超過 `COURSE_SYNC_OVERDUE_HOURS`（預設 36）小時，就顯示警示。這是為了補足寄信抓不到的情況：timer 根本沒有觸發時，不會寄出任何信。
 
 ## 3. 考慮過的替代方案（Alternatives Considered）
 
