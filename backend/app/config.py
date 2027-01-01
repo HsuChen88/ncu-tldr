@@ -38,6 +38,9 @@ class Settings(BaseSettings):
     email_from: str = Field(default="NCU-TLDR <noreply@ncutldr.com>")
     verify_base_url: str = Field(default="https://ncutldr.com")
 
+    # Course sync (ADR 0003). Comma-separated; empty sends no alert mail.
+    course_sync_alert_emails: str = Field(default="")
+
     # Redis / Arq
     redis_url: str = Field(default="redis://localhost:6379/0")
     arq_queue_name: str = Field(default="background_queue")
