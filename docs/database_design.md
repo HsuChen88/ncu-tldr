@@ -435,14 +435,14 @@ of `amount` and may be negative. `reason_code` is `review_base | review_specific
 shop_purchase`. A review grant has a positive `amount` and NULL `reverses_entry_id` /
 `revoke_source`; a revocation is a new row with the negated amount, `reverses_entry_id` pointing at
 the grant, and `revoke_source` `system` or `admin`. A `shop_purchase` row is a negative debit with
-NULL `reverses_entry_id` and is never reversed (migration v41). Rows are never updated; the unique `reverses_entry_id` index lets a grant be reversed at
+NULL `reverses_entry_id` and is never reversed (migration v42). Rows are never updated; the unique `reverses_entry_id` index lets a grant be reversed at
 most once. A grant is live when no row reverses it. Granting a review's points takes the review row
 lock; granting `first_writer` also takes a transaction advisory lock on the course so a course has
 at most one live `first_writer` grant.
 
 ### `credit_ledger_entries` Table
 
-Append-only account credit ledger (rules in `docs/ai_review_trust_design.md`, migration v42). Each
+Append-only account credit ledger (rules in `docs/ai_review_trust_design.md`, migration v43). Each
 row records the `requested_delta`, the `applied_delta` after clamping to `0..credit_score_max`, and
 the resulting `score_after`. A user's current score is the `score_after` of their highest `id`, or
 `credit_score_initial` when they have no rows. `reason_code` is `penalty` (from a confirmed
