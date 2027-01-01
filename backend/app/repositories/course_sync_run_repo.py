@@ -10,11 +10,6 @@ logger = logging.getLogger(__name__)
 
 
 class CourseSyncRunRepository:
-    async def get_by_job_id(self, db: AsyncSession, job_id: str) -> CourseSyncRun | None:
-        logger.debug("Get course sync run job_id=%s", job_id)
-        result = await db.execute(select(CourseSyncRun).where(CourseSyncRun.job_id == job_id))
-        return result.scalars().first()
-
     async def list_recent(self, db: AsyncSession, *, limit: int, offset: int) -> tuple[list[CourseSyncRun], int]:
         logger.debug("List course sync runs limit=%s offset=%s", limit, offset)
         rows = await db.execute(
