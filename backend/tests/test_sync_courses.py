@@ -1,4 +1,6 @@
-"""Course sync: identity, latest-snapshot semantics, validation and run records.
+"""Course sync statements: identity, latest-snapshot semantics and validation.
+
+Run records, archiving and the CLI are covered in test_course_sync_service.py.
 
 The snapshots in scripts/ are the real thing, so the small fixtures here are built by
 trimming them rather than by hand — a synthetic shape would stop matching the source the
@@ -7,16 +9,14 @@ moment upstream changes. The two full-snapshot tests are marked slow.
 
 import copy
 import json
-import uuid
 from pathlib import Path
 from typing import Any
 
 import pytest
 import pytest_asyncio
 from sqlalchemy import text
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.config import get_settings
 from app.services.sync_courses import generate_course_sync_sql, normalize_teacher_key, split_class_no
 
 SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
@@ -82,11 +82,6 @@ async def clean_db(db: AsyncSession):
     yield db
     await db.rollback()
     await wipe(db)
-
-
-@pytest.fixture
-def sync_headers() -> dict[str, str]:
-    return {"x-sync-secret-key": get_settings().x_sync_secret_key}
 
 
 class TestIdentityHelpers:
@@ -302,136 +297,3 @@ class TestFullSnapshots:
         before = (await counts()).one()
         await _apply(clean_db, raw)
         assert (await counts()).one() == before
-
-
-def _session_factory_for(engine):
-    """Sessions the task can open for itself, on the test engine."""
-    return async_sessionmaker(engine, expire_on_commit=False)
-
-
-class TestSyncRunRecord:
-    @pytest.mark.asyncio
-    async def test_a_stale_snapshot_is_rejected_without_writing(self, clean_db: AsyncSession, engine, monkeypatch):
-        from app.tasks import course_tasks
-
-        raw = _trim(_load(NEW_SNAPSHOT), {"PE1011-A"})
-        await _apply(clean_db, raw)
-        await clean_db.commit()
-
-        # The task opens its own sessions; point them at this test's engine.
-        session_factory = _session_factory_for(engine)
-        monkeypatch.setattr(course_tasks, "async_session", session_factory)
-
-        older = _trim(_load(OLD_SNAPSHOT), {"PE1022-A"})
-        job_id = f"test-{uuid.uuid4()}"
-        result = await course_tasks.sync_courses_task({"job_id": job_id, "job_try": 1}, older)
-
-        assert result["status"] == "rejected"
-        async with session_factory() as check:
-            run = (
-                await check.execute(
-                    text("SELECT status, semester, error_message FROM course_sync_runs WHERE job_id = :j"),
-                    {"j": job_id},
-                )
-            ).one()
-            assert run.status == "rejected"
-            assert run.semester == "114-2"
-            assert "older than stored" in run.error_message
-            assert await check.scalar(text("SELECT count(*) FROM courses WHERE last_semester = '114-2'")) == 0
-
-    @pytest.mark.asyncio
-    async def test_a_successful_run_records_rows_affected(self, clean_db: AsyncSession, engine, monkeypatch):
-        from app.tasks import course_tasks
-
-        await clean_db.commit()
-        session_factory = _session_factory_for(engine)
-        monkeypatch.setattr(course_tasks, "async_session", session_factory)
-
-        raw = _trim(_load(NEW_SNAPSHOT), {"PE1011-A"})
-        job_id = f"test-{uuid.uuid4()}"
-        result = await course_tasks.sync_courses_task({"job_id": job_id, "job_try": 1}, raw)
-
-        assert result["status"] == "succeeded"
-        async with session_factory() as check:
-            run = (
-                await check.execute(
-                    text("SELECT status, semester, source_version, affected, finished_at FROM course_sync_runs WHERE job_id = :j"),
-                    {"j": job_id},
-                )
-            ).one()
-            assert run.status == "succeeded"
-            assert run.semester == "115-1"
-            assert run.source_version == "3.0.0"
-            assert run.affected["courses"] == 1
-            assert run.finished_at is not None
-
-    @pytest.mark.asyncio
-    async def test_a_failing_snapshot_records_the_failure(self, clean_db: AsyncSession, engine, monkeypatch):
-        from app.tasks import course_tasks
-
-        await clean_db.commit()
-        session_factory = _session_factory_for(engine)
-        monkeypatch.setattr(course_tasks, "async_session", session_factory)
-
-        broken = _trim(_load(NEW_SNAPSHOT), {"PE1011-A"})
-        broken["data"]["courses"][0]["courseType"] = "NOT_A_TYPE"
-        job_id = f"test-{uuid.uuid4()}"
-
-        with pytest.raises(ValueError):
-            await course_tasks.sync_courses_task({"job_id": job_id, "job_try": 1}, broken)
-
-        async with session_factory() as check:
-            run = (
-                await check.execute(
-                    text("SELECT status, error_message FROM course_sync_runs WHERE job_id = :j"),
-                    {"j": job_id},
-                )
-            ).one()
-            assert run.status == "failed"
-            assert "validation error" in run.error_message
-
-
-class TestSyncRunEndpoint:
-    @pytest.mark.asyncio
-    async def test_an_unclaimed_job_reports_queued(self, client, sync_headers):
-        response = await client.get("/api/v1/admin/sync/never-enqueued", headers=sync_headers)
-        assert response.status_code == 200
-        assert response.json() == {
-            "jobId": "never-enqueued",
-            "status": "queued",
-            "semester": None,
-            "sourceVersion": None,
-            "sourceUpdatedAt": None,
-            "affected": {},
-            "errorMessage": None,
-            "startedAt": None,
-            "finishedAt": None,
-        }
-
-    @pytest.mark.asyncio
-    async def test_a_recorded_run_is_returned(self, client, db: AsyncSession, sync_headers):
-        job_id = f"test-{uuid.uuid4()}"
-        await db.execute(
-            text(
-                "INSERT INTO course_sync_runs (job_id, semester, status, affected, started_at, finished_at)"
-                " VALUES (:j, '115-1', 'succeeded', '{\"courses\": 7}'::jsonb, now(), now())"
-            ),
-            {"j": job_id},
-        )
-        await db.commit()
-
-        response = await client.get(f"/api/v1/admin/sync/{job_id}", headers=sync_headers)
-        assert response.status_code == 200
-        body = response.json()
-        assert body["status"] == "succeeded"
-        assert body["semester"] == "115-1"
-        assert body["affected"] == {"courses": 7}
-
-    @pytest.mark.asyncio
-    async def test_a_wrong_secret_is_rejected(self, client):
-        response = await client.get("/api/v1/admin/sync/anything", headers={"x-sync-secret-key": "wrong"})
-        assert response.status_code == 401
-
-    @pytest.mark.asyncio
-    async def test_a_missing_secret_is_rejected(self, client):
-        assert (await client.get("/api/v1/admin/sync/anything")).status_code == 422

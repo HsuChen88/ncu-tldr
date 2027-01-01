@@ -6,7 +6,6 @@ from arq.connections import RedisSettings
 from app.config import get_settings
 from app.core.app_logging import setup_logging
 from app.db.session import engine
-from app.tasks.course_tasks import sync_courses_task
 from app.tasks.email_tasks import send_verification_email_task
 from app.tasks.maintenance_tasks import cleanup_expired_tokens_task
 
@@ -29,7 +28,6 @@ async def shutdown(ctx: dict) -> None:
 class WorkerSettings:
     functions = [
         send_verification_email_task,
-        sync_courses_task,
         cleanup_expired_tokens_task,
     ]
     cron_jobs = [

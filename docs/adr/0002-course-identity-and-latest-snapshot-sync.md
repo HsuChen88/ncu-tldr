@@ -5,6 +5,8 @@
 - **關聯模組**：`app.services.sync_courses`、`app.tasks.course_tasks`、`app.api.v1.endpoints.admin`（`POST /api/v1/admin/sync`）、`courses` / `course_teachers` / `course_times` / `course_departments` / `course_colleges` 資料表
 - **關聯規範**：AGENTS.md「Database and migrations」——本 ADR 所規劃的 migration 屬破壞性變更，必須依該章節採 expand/contract，並與 `docs/database_design.md` 同批更新。
 
+> **2027-01-01 更新**：同步入口改為主機排程執行的 CLI，`POST /api/v1/admin/sync`、`sync_courses_task` 與查詢端點已移除，見 [ADR 0003](0003-host-scheduled-course-sync.md)。本 ADR 的課程身分、覆寫規則、過期快照守門與來源驗證不變；下文提及舊入口處保留為當時的決策紀錄。
+
 ---
 
 ## 1. 現況需求（Current Requirement）
@@ -195,7 +197,7 @@ DELETE FROM course_times WHERE course_id IN (<本次快照涵蓋的 course_id>);
 
 **必須擋下過期快照。** 「最新快照為準」的語意下，若誤將較舊的 `all.json` 打進 `POST /api/v1/admin/sync`，**所有**欄位都會一起倒退（上課時間、學分、加簽卡別、`last_semester`），而非只有單一欄位失準。逐欄以 `GREATEST` 保護無法涵蓋這個情形。
 
-正確的防線設在 `sync_courses_task` 入口：比較 payload 的 `data.semester` 與資料庫現有的 `MAX(last_semester)`，若前者較舊則整包拒絕並記錄錯誤，不進入任何寫入。學期字串 `114-2` / `115-1` 在三位數學年下字典序等同時間序，可直接比較。
+正確的防線設在同步入口（現為 `app.services.course_sync_service.import_snapshot`，原為 `sync_courses_task`）：比較 payload 的 `data.semester` 與資料庫現有的 `MAX(last_semester)`，若前者較舊則整包拒絕並記錄錯誤，不進入任何寫入。學期字串 `114-2` / `115-1` 在三位數學年下字典序等同時間序，可直接比較。
 
 ### 3.5 評價的學期資訊
 
@@ -244,6 +246,8 @@ JOIN departments d ON d.code = v.department_code
 **實作時另外發現**：`departments.name` 上有一條 `uq_departments_name`。115-1 快照中「生命科學系」與「認知神經科學研究所碩士班」各出現兩次（不同代碼、分屬理學院與生醫理工學院），因為系所在學院間移轉期間會同時掛在兩邊。該約束會讓同步在寫入 `departments` 時就整批失敗。`code` 才是自然鍵，`name` 的唯一性從未成立，只是舊快照恰好沒有反例；已於 migration v33 移除（`colleges` 本就沒有對應約束）。
 
 #### 3.7.2 同步執行記錄
+
+> 已由 ADR 0003 §2 取代：run 改由 CLI 在寫入前先提交，新增 `stage`、`trigger`、`snapshot_id`、`notified_at` 與 `unchanged` 狀態，查詢端點改為管理後台的 `GET /api/v1/admin/course-sync/runs`。
 
 現況下一次同步不留任何持久痕跡：`sync_courses_task` 僅回傳 `{"sql_count": N}` 至 arq result（`keep_result=3600`，一小時後消失），而 `metadata` 表存的是 `all.json` 自帶的 `version` / `updatedAt`，並非本次同步的結果。配合 endpoint 回 `202` 且無狀態查詢端點，**排程同步失敗時無人會察覺**。
 
@@ -383,7 +387,7 @@ course_sync_runs
 - 驗證過期快照守門：對已同步 115-1 的資料庫送入 114-2 快照，須整包拒絕且不產生任何寫入，並留下一筆 `status = 'rejected'` 的執行記錄。
 - 驗證參照完整性（§3.7.1）：對三種 dangling 參照各構造一份異常快照，須在產生 SQL 前中止且不產生任何寫入；空 `departmentIds` 則須通過並僅記錄警告。
 - 驗證執行記錄（§3.7.2）：成功、失敗、拒絕三種路徑各寫入一筆 `course_sync_runs`，`affected` 的各表列數與實際寫入相符。
-- 驗證 `GET /api/v1/admin/sync/{job_id}`：未取走的 job 回報 `queued`；缺少或錯誤的 `x-sync-secret-key` 回 401。
+- ~~驗證 `GET /api/v1/admin/sync/{job_id}`：未取走的 job 回報 `queued`；缺少或錯誤的 `x-sync-secret-key` 回 401。~~ 端點已依 ADR 0003 移除。
 
 ### 8.1 交易成本實測
 

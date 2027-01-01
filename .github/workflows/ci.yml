@@ -17,7 +17,6 @@ permissions:
 env:
   # backend 啟動所需的必填設定（app/config.py），CI 一律餵假值
   JWT_SECRET_KEY: ci-dummy-jwt-secret-key
-  X_SYNC_SECRET_KEY: ci-dummy-x-sync-secret-key
   AWS_ACCESS_KEY_ID: ci-dummy-access-key-id
   AWS_SECRET_ACCESS_KEY: ci-dummy-secret-access-key
   AWS_REGION: ap-southeast-1

@@ -34,7 +34,11 @@ bootstrap image reference，**目前不得視為可用的正式部署方式**。
 ncu-tldr/
 ├── backend/                 FastAPI、資料模型、Alembic、ARQ worker
 ├── frontend/                Vue SPA
+├── deploy/
+│   └── course-sync/         課程同步的 fetcher 映像、排程腳本與 systemd unit
 ├── docs/
+│   ├── adr/                 架構決策紀錄
+│   ├── course-sync.md       課程同步操作說明
 │   └── database_design.md   現行資料庫結構
 ├── AGENTS.md                架構、開發與交付準則
 ├── docker-compose.yml       目前共用 Compose 設定（重構過渡中）
@@ -115,6 +119,7 @@ branch protection 只需要保護 `ci` 一項：
 
 - 架構與交付決策：閱讀 [AGENTS.md](./AGENTS.md)。
 - 資料庫現況：閱讀 [docs/database_design.md](./docs/database_design.md)。
+- 課程資料同步：閱讀 [docs/course-sync.md](./docs/course-sync.md)。
 - 精確行為以程式碼、migration 與可執行測試為準。
 - 尚未實作的命令或部署流程不得寫成已可使用的操作手冊。
 

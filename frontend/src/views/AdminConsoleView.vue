@@ -2,6 +2,7 @@
 import type { CreditSuggestionStatus, ReviewStatus } from '@/api/adminModeration'
 import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import CourseSyncPanel from '@/components/admin/CourseSyncPanel.vue'
 import CreditSuggestionsPanel from '@/components/admin/CreditSuggestionsPanel.vue'
 import ErrorReportsPanel from '@/components/admin/ErrorReportsPanel.vue'
 import MaintenancePanel from '@/components/admin/MaintenancePanel.vue'
@@ -13,6 +14,7 @@ const TABS = [
   { id: 'reviews', label: '評論審查' },
   { id: 'credits', label: '扣分建議' },
   { id: 'errors', label: '錯誤回報' },
+  { id: 'course-sync', label: '課程同步' },
   { id: 'maintenance', label: '維護模式' },
 ] as const
 
@@ -122,6 +124,7 @@ function openFromOverview(tab: 'reviews' | 'credits', status: string): void {
         @update:status="goTo('credits', $event)"
       />
       <ErrorReportsPanel v-else-if="activeTab === 'errors'" />
+      <CourseSyncPanel v-else-if="activeTab === 'course-sync'" />
       <MaintenancePanel v-else />
     </div>
   </div>

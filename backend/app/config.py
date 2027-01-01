@@ -20,7 +20,6 @@ class Settings(BaseSettings):
         default=["http://localhost:5173", "http://127.0.0.1:5173"],
     )
 
-    x_sync_secret_key: str = Field(..., min_length=1)
     jwt_secret_key: str = Field(..., min_length=1)
     access_token_expire_minutes: int = Field(default=15)
     refresh_token_expire_days: int = Field(default=1)
@@ -37,6 +36,13 @@ class Settings(BaseSettings):
     aws_region: str = Field(default="ap-southeast-1")
     email_from: str = Field(default="NCU-TLDR <noreply@ncutldr.com>")
     verify_base_url: str = Field(default="https://ncutldr.com")
+
+    # Course sync (ADR 0003). Comma-separated; empty sends no alert mail.
+    course_sync_alert_emails: str = Field(default="")
+    # Months (Asia/Taipei) the host timer runs daily; keep in step with deploy/systemd.
+    course_sync_months: str = Field(default="1,2,5,9,12")
+    # In those months, the admin console flags a sync older than this.
+    course_sync_overdue_hours: int = Field(default=36)
 
     # Redis / Arq
     redis_url: str = Field(default="redis://localhost:6379/0")

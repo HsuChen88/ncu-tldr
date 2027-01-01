@@ -42,6 +42,7 @@ Do not claim any item in this section works until its code and verification have
 - Production runs on one campus host managed with a standalone Docker Compose file.
 - Caddy serves built Vue assets and proxies `/api/*` to FastAPI.
 - Long-running services are Caddy, backend, PostgreSQL, Redis, and an AI worker.
+- ncu-course-fetcher runs as a one-shot container started by the host timer, not as a service.
 - Alembic migration is a one-shot deployment job.
 - RedisInsight is optional for local development and absent from production.
 - Do not add Kubernetes, a service mesh, an event bus, multi-host orchestration, or another
@@ -123,7 +124,9 @@ shutdown must be graceful and every job must be safe to run again.
 
 Verification email stays outside the long AI queue. Initially use an async client or bounded thread
 with a short timeout; introduce a separate lightweight queue only after measured reliability or
-latency requires it. Course synchronization moves to an internal CLI. Token cleanup must not compete
+latency requires it. Course synchronization is an internal CLI (`app.cli.course_sync`) started by a
+host systemd timer beside the stack; it writes PostgreSQL directly, bypasses the queue, and records
+every run in `course_sync_runs` (ADR 0003). Token cleanup must not compete
 with long AI jobs and should use the simplest scheduler already available.
 
 Redis persistence may reduce delays, but it never replaces PostgreSQL job records or database
