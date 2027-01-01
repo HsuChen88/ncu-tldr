@@ -1,0 +1,17 @@
+# Install: see docs/course-sync.md. Adjust WorkingDirectory/ExecStart to the checkout path.
+[Unit]
+Description=NCU-TLDR course snapshot sync (ncu-course-fetcher -> course_sync CLI)
+Wants=network-online.target
+After=network-online.target docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/ncu-tldr
+Environment=COURSE_SYNC_TRIGGER=scheduled
+# Host-specific settings, at least COMPOSE (the Compose command of the running stack).
+# See course-sync.env.example.
+EnvironmentFile=/etc/ncu-tldr/course-sync.env
+ExecStart=/opt/ncu-tldr/deploy/course-sync/sync-courses.sh
+# Scraping ~2300 syllabi takes minutes; anything near an hour is stuck.
+TimeoutStartSec=1h
